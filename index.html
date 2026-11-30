@@ -35,6 +35,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab:hover:not([aria-selected="true"]){background:var(--soft);color:var(--fg)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 main{max-width:1240px;margin:18px auto 0}
+.tl-wrap{max-height:62vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.tl{width:100%;border-collapse:collapse;font-size:13px}.tl th,.tl td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}.tl th{position:sticky;top:0;background:var(--soft)}
+.tl input{width:100%;min-width:90px;font:inherit;padding:4px 6px}.tl-n{min-width:120px}.tl-s{white-space:nowrap}.tl-img{display:inline-block;min-width:34px;margin-right:6px;vertical-align:middle}.tl .btn.sm{padding:3px 8px;margin-right:4px}
 .tres{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden;max-height:260px;overflow-y:auto}
 .tres-item{display:flex;justify-content:space-between;gap:10px;align-items:center;font:inherit;text-align:left;background:var(--surface);color:var(--fg);border:0;border-bottom:1px solid var(--line);padding:8px 12px;cursor:pointer}
 .tres-item:last-child{border-bottom:0}
@@ -111,6 +114,9 @@ textarea{min-height:130px;resize:vertical;font-size:14px}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -855,6 +861,7 @@ DOC_CSS += AG_CSS;
 
 function pagesFor(tab){
   if (tab === 'agree') return agdoc();
+  if (tab === 'teachers') return teachersDoc();
   if (tab === 'cover') return {pages:[coverHTML('')], land:false, file:'cover.html'};
   if (tab === 'inner'){
     const t = S.ui.inner;
@@ -953,6 +960,7 @@ function zipJobs(sel){
   if (sel.print){
     ['meeting','tech','agreement'].forEach(k => jobs.push({path:'៣-ឯកសារព្រីន/' + safeName(KINDS[k].label) + '.pdf', get:() => withUi({kind:k, agKind:'subject'}, () => pagesFor('print'))}));
     jobs.push({path:'៣-ឯកសារព្រីន/កិច្ចព្រមព្រៀងការងារគ្រូបន្ទុកថ្នាក់.pdf', get:() => withUi({agKind:'homeroom'}, () => pagesFor('agree'))});
+    jobs.push({path:'៣-ឯកសារព្រីន/បញ្ជីឈ្មោះគ្រូ.pdf', get:() => withUi({}, () => teachersDoc())});
     jobs.push({path:'៣-ឯកសារព្រីន/កិច្ចព្រមព្រៀងការងារបុគ្គលិកទីចាត់ការ.pdf', get:() => withUi({agKind:'staff'}, () => pagesFor('agree'))});
     ['extract','absence','scores','slow'].forEach(k => cl.forEach(c => jobs.push({path:'៣-ឯកសារព្រីន/ថ្នាក់ ' + safeName(c) + '/' + safeName(KINDS[k].label) + ' ' + safeName(c) + '.pdf', get:() => withUi({kind:k, cls:c}, () => pagesFor('print'))})));
   }
@@ -1022,7 +1030,7 @@ async function copyText(t){
 }
 
 /* ---------- panels ---------- */
-const TABS = [['settings','១. ការកំណត់'],['students','២. បញ្ជីសិស្ស'],['cover','៣. ក្របមុខ'],['inner','៤. ក្របខាងក្នុង'],['print','៥. ព្រីនការងារ'],['agree','៦. កិច្ចព្រមព្រៀងការងារ'],['all','៧. ទាញយកទាំងអស់']];
+const TABS = [['settings','១. ការកំណត់'],['students','២. បញ្ជីសិស្ស'],['cover','៣. ក្របមុខ'],['inner','៤. ក្របខាងក្នុង'],['print','៥. ព្រីនការងារ'],['agree','៦. កិច្ចព្រមព្រៀងការងារ'],['all','៧. ទាញយកទាំងអស់'],['teachers','៨. បញ្ជីគ្រូ']];
 function renderTabs(){
   $('#tabs').innerHTML = TABS.map(([id,l]) => `<button class="tab" role="tab" data-act="tab" data-tab="${id}" aria-selected="${S.ui.tab===id}">${l}</button>`).join('');
 }
@@ -1166,7 +1174,7 @@ async function fetchSig(force){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction sigOp(r) {\n  const sh = SpreadsheetApp.openById(r.sheetId).getSheetByName(r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { sh.getImages().forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-11-30 · ៣៦';
+const APP_VER = '2026-11-30 · ៣៧';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPbO9GuUdWRPd0g7hmgwzjeam8jdx_ec63YXalGs3Gvs__LNUvWPS6GqH34ggvoNUy_Q/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1314,6 +1322,63 @@ function pickTeacher(name){
   const t = S.sheet.teachers.find(x => keyName(x.name) === keyName(name));
   if (t){ S.s.subject = t.subject; S.s.phone = t.phone; }
   save(); renderSettings();
+}
+
+
+/* ---------- teacher list: name / subject / phone / signature ---------- */
+let ttq = '', tsigTarget = '', tPrevTimer = 0;
+function tinfo(n){
+  const t = S.sheet.teachers.find(x => keyName(x.name) === keyName(n)) || {}, o = ((S.s.tinfo || {})[keyName(n)]) || {};
+  return {subject: o.subject != null ? o.subject : (t.subject || ''), phone: o.phone != null ? o.phone : (t.phone || '')};
+}
+function tsigImg(n, h){ const d = SIGS[fuzzyKey(n)]; return d ? `<img src="${d}" alt="" style="height:${h}mm;max-width:${h * 3}mm;object-fit:contain">` : ''; }
+function teachersDoc(){
+  const names = teacherNames(), PER = 16, pages = [];
+  const th = 'border:1px solid #000;padding:2mm;font-weight:700;text-align:center;background:#f1f1f1';
+  const td = 'border:1px solid #000;padding:1.5mm 2mm;height:13mm;vertical-align:middle';
+  for (let i = 0; i < Math.max(names.length, 1); i += PER){
+    const rows = names.slice(i, i + PER).map((n, k) => { const f = tinfo(n);
+      return `<tr><td style="${td};text-align:center">${toKh(i + k + 1)}</td><td style="${td}">${esc(n)}</td><td style="${td}">${esc(f.subject)}</td><td style="${td};text-align:center">${esc(f.phone)}</td><td style="${td};text-align:center">${tsigImg(n, 10)}</td></tr>`; }).join('');
+    pages.push(`<section class="sheet"><div class="pg"><div class="ttl">បញ្ជីឈ្មោះគ្រូបង្រៀន</div><div style="text-align:center;margin:-2mm 0 4mm;font-weight:700">${esc(S.s.school || '')}${S.s.year ? ' · ឆ្នាំសិក្សា ' + esc(S.s.year) : ''}</div>
+<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:12mm"><col style="width:52mm"><col style="width:42mm"><col style="width:34mm"><col></colgroup><thead><tr><th style="${th}">ល.រ</th><th style="${th}">ឈ្មោះ</th><th style="${th}">មុខវិជ្ជា</th><th style="${th}">លេខទូរស័ព្ទ</th><th style="${th}">ហត្ថលេខា</th></tr></thead><tbody>${rows}</tbody></table></div></section>`);
+  }
+  return {pages, land:false, file:'teachers.html'};
+}
+async function fetchSigFor(name){
+  if (!name) return 'skip';
+  try{
+    const j = await scriptCall({op:'sig', sheetId: sigSheetId(), tab: SIG_TAB, teacher: name});
+    if (!j.found || !j.image) return 'none';
+    const small = await shrinkImg('data:' + (j.mime || 'image/png') + ';base64,' + j.data, 360);
+    if (!small) return 'none';
+    SIGS[fuzzyKey(name)] = small; sigSave(); return 'ok';
+  }catch(e){ return 'err:' + shErr(e); }
+}
+async function fetchAllSigs(){
+  const msg = $('#tmsg'); const names = teacherNames().filter(n => !SIGS[fuzzyKey(n)]);
+  if (!scriptUrl()){ if (msg) msg.textContent = 'ត្រូវភ្ជាប់ Apps Script ដើម្បីទាញពី Google Sheet។'; return; }
+  let ok = 0, none = 0, err = '';
+  for (let i = 0; i < names.length; i++){
+    if (msg) msg.textContent = 'កំពុងទាញហត្ថលេខា… ' + (i + 1) + '/' + names.length + ' (ទាញបាន ' + ok + ')';
+    const r = await fetchSigFor(names[i]);
+    if (r === 'ok') ok++; else if (r === 'none') none++; else if (r.startsWith('err:')){ err = r.slice(4); break; }
+  }
+  if (msg) msg.textContent = err ? 'ឈប់៖ ' + err : '✓ ទាញបាន ' + ok + ' ហត្ថលេខា · មិនមាន/រកមិនឃើញ ' + none;
+  renderTeachers();
+  if (msg && !err){ const m2 = $('#tmsg'); if (m2) m2.textContent = '✓ ទាញបាន ' + ok + ' ហត្ថលេខា · មិនមាន/រកមិនឃើញ ' + none; }
+}
+function renderTeachers(){
+  const names = teacherNames(), q = keyName(ttq);
+  const rows = names.filter(n => !q || keyName(n).includes(q) || keyName(tinfo(n).subject).includes(q)).map(n => { const f = tinfo(n), k = esc(keyName(n));
+    return `<tr><td class="tl-n">${esc(n)}</td><td><input type="text" data-tinfo="${k}" data-f="subject" value="${esc(f.subject)}" aria-label="មុខវិជ្ជា ${esc(n)}"></td><td><input type="tel" data-tinfo="${k}" data-f="phone" value="${esc(f.phone)}" aria-label="ទូរស័ព្ទ ${esc(n)}"></td><td class="tl-s"><span class="tl-img">${tsigImg(n, 8) || '<small class="muted">—</small>'}</span><button type="button" class="btn sm" data-act="tsigAdd" data-n="${esc(n)}">${SIGS[fuzzyKey(n)] ? 'ប្តូរ' : 'បន្ថែម'}</button>${SIGS[fuzzyKey(n)] ? `<button type="button" class="btn sm" data-act="tsigDel" data-n="${esc(n)}">លុប</button>` : ''}</td></tr>`; }).join('');
+  $('#app').innerHTML = `<div class="split"><div class="card"><h2>បញ្ជីឈ្មោះគ្រូ (${names.length} នាក់)</h2>
+<p class="help" style="margin-top:0">ឈ្មោះ និងមុខវិជ្ជា លេខទូរស័ព្ទ ទាញពី Google Sheet។ កែមុខវិជ្ជា/ទូរស័ព្ទបាន ហើយបន្ថែមរូបហត្ថលេខាដល់គ្រូម្នាក់ៗ (ពីម៉ាស៊ីន ឬ Google Sheet «ព័ត៌.គ្រូ»)។</p>
+<div class="field"><label for="ttq">ស្វែងរក</label><input type="text" id="ttq" value="${esc(ttq)}" placeholder="ឈ្មោះ ឬមុខវិជ្ជា…" autocomplete="off"></div>
+<div class="inline"><button class="btn pri" data-act="pdf" id="pdfbtn">Save as PDF</button><button class="btn" data-act="tsigAll">ទាញហត្ថលេខាទាំងអស់ពី Google Sheet</button><input type="file" id="tsigFile" accept="image/*" hidden></div>
+<div class="muted" id="tmsg" aria-live="polite" style="margin:6px 0"></div>
+<div class="tl-wrap"><table class="tl"><thead><tr><th>ឈ្មោះ</th><th>មុខវិជ្ជា</th><th>ទូរស័ព្ទ</th><th>ហត្ថលេខា</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">រកមិនឃើញ។</td></tr>'}</tbody></table></div></div>
+<div><div class="pvhead"><h2>មើលជាមុន (A4)</h2></div><div class="pv" id="pv"></div></div></div>`;
+  updatePreview();
 }
 
 /* ---------- settings + students panels ---------- */
@@ -1466,12 +1531,15 @@ function refreshPlan(){
   const r = P[y - 1], s = r.reduce((a, b) => a + b, 0), G = ['A','B','C','D','E','F'];
   el.innerHTML = 'ឆ្នាំទី' + toKh(y) + '៖ ' + G.map((g, i) => g + ' ' + r[i] + '%').join(' · ') + (Math.abs(s - 100) > 0.001 ? ' <b style="color:var(--danger)">(សរុប ' + s + '% មិនស្មើ ១០០%)</b>' : '') + '<br>ចំនួនសិស្សតាមនិទ្ទេសត្រូវបានគណនាតាមភាគរយនេះ ដោយបូកសរុបត្រូវនឹងចំនួនសិស្សក្នុងថ្នាក់ និងចំនួនស្រី (ឧ. A 10/4 = សរុប 10 ស្រី 4)។';
 }
-const RENDER = {agree:renderAgree, all:renderAll, settings:renderSettings, students:renderStudents, cover:renderCover, inner:renderInner, print:renderPrint};
+const RENDER = {teachers:renderTeachers, agree:renderAgree, all:renderAll, settings:renderSettings, students:renderStudents, cover:renderCover, inner:renderInner, print:renderPrint};
 function show(tab){ S.ui.tab = tab; save(); renderTabs(); RENDER[tab](); renderSyncbar(); storeStatus(); document.body.classList.toggle('nodl', !DL); document.querySelectorAll('.nodl-only').forEach(b => b.hidden = !!DL); window.scrollTo({top:0}); }
 
 /* ---------- events ---------- */
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.id === 'ttq'){ ttq = t.value; const pos = t.selectionStart; renderTeachers(); const n = $('#ttq'); if (n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(x){} } return; }
+  if (t.dataset.tinfo){ S.s.tinfo = S.s.tinfo || {}; const o = S.s.tinfo[t.dataset.tinfo] = S.s.tinfo[t.dataset.tinfo] || {}; o[t.dataset.f] = t.value; save();
+    clearTimeout(tPrevTimer); tPrevTimer = setTimeout(updatePreview, 350); return; }
   if (t.dataset.plan){
     const [yi, gi] = t.dataset.plan.split(',').map(Number);
     const v = parseFloat(String(t.value).replace(/[០-៩]/g, d => KHD.indexOf(d)).replace('%', ''));
@@ -1487,6 +1555,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'tsigFile'){ const f = t.files && t.files[0]; if (!f || !tsigTarget) return; const rd = new FileReader(), who = tsigTarget;
+    rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ const m = $('#tmsg'); if (m) m.textContent = 'មិនអាចបើករូបនេះបានទេ។'; return; }
+      SIGS[fuzzyKey(who)] = small; sigSave(); renderTeachers(); const m = $('#tmsg'); if (m) m.textContent = '✓ បានបន្ថែមហត្ថលេខារបស់ «' + who + '»'; };
+    rd.readAsDataURL(f); t.value = ''; return; }
   if (t.id === 'sigFile'){ const f = t.files && t.files[0]; if (!f) return; const rd = new FileReader();
     rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ shMsgSig('មិនអាចបើករូបនេះបានទេ។', true); return; }
       SIGS[fuzzyKey(S.s.teacher)] = small; sigSave(); renderSettings(); shMsgSig('✓ បានបន្ថែមហត្ថលេខារបស់ «' + S.s.teacher + '»', false); };
@@ -1572,6 +1644,9 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'sync') syncSheet();
   else if (a === 'copyScript'){ const ta = $('#scriptCode'); try{ navigator.clipboard.writeText(APPS_SCRIPT).then(() => { b.textContent = 'បានចម្លង ✓'; }); }catch(e){ ta.select(); document.execCommand('copy'); b.textContent = 'បានចម្លង ✓'; } }
+  else if (a === 'tsigAdd'){ tsigTarget = b.dataset.n; $('#tsigFile').click(); }
+  else if (a === 'tsigDel'){ delete SIGS[fuzzyKey(b.dataset.n)]; sigSave(); renderTeachers(); }
+  else if (a === 'tsigAll'){ fetchAllSigs(); }
   else if (a === 'sigReload'){ fetchSig(true); }
   else if (a === 'sigAdd'){ if (!S.s.teacher){ shMsgSig('សូមជ្រើសឈ្មោះគ្រូជាមុន។', true); return; } $('#sigFile').click(); }
   else if (a === 'sigDel'){ delete SIGS[fuzzyKey(S.s.teacher)]; sigSave(); renderSettings(); }
@@ -1624,6 +1699,8 @@ initDownloads().then(() => document.querySelectorAll('.nodl-only').forEach(b => 
   syncSheet();
 })();
 </script>
+
+
 
 
 </body>
