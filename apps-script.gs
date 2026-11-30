@@ -68,3 +68,12 @@ function doPost(e) {
   } catch (err) { out = {ok: false, error: String(err.message || err)}; }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy
+function authorize() {
+  SpreadsheetApp.getActive().getName();
+  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});
+  ScriptApp.getOAuthToken();
+  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');
+}
+function doGet() { return ContentService.createTextOutput('OK'); }
