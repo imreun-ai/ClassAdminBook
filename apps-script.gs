@@ -2,11 +2,32 @@ const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យស
 const TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
 const HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];
 const norm = s => String(s).replace(/\s+/g, '');
+const fz = s => String(s).replace(/[\s\u200b\u200c\u200d៉៊ុូឹឺ]+/g, '');
+function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function fetchBlob(url) {
+  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});
+  return res.getResponseCode() === 200 ? res.getBlob() : null;
+}
+function sigOp(r) {
+  const sh = SpreadsheetApp.openById(r.sheetId).getSheetByName(r.tab);
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const last = sh.getLastRow();
+  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));
+  let i = names.findIndex(n => norm(n) === norm(r.teacher));
+  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }
+  if (i < 0) return {ok: true, found: false};
+  const row = i + 1; let blob = null;
+  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}
+  if (!blob) { try { sh.getImages().forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }
+  if (!blob) return {ok: true, found: true, image: false};
+  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};
+}
 function doPost(e) {
   let out;
   try {
     const r = JSON.parse(e.postData.contents);
     if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');
+    if (r.op === 'sig') return reply(sigOp(r));
     const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');
     const ss = SpreadsheetApp.getActive();
     let sh = ss.getSheetByName(name);
