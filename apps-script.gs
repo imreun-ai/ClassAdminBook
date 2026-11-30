@@ -16,11 +16,31 @@ function sigOp(r) {
   let i = names.findIndex(n => norm(n) === norm(r.teacher));
   if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }
   if (i < 0) return {ok: true, found: false};
-  const row = i + 1; let blob = null;
-  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}
-  if (!blob) { try { sh.getImages().forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }
+  const row = i + 1; const blob = rowBlob(sh, row, null);
   if (!blob) return {ok: true, found: true, image: false};
   return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};
+}
+function rowBlob(sh, row, imgs) {
+  let blob = null;
+  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}
+  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }
+  return blob;
+}
+function sigsOp(r) {
+  const sh = SpreadsheetApp.openById(r.sheetId).getSheetByName(r.tab);
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};
+  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));
+  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();
+  const want = r.names || null, list = [], t0 = Date.now();
+  for (let k = 0; k < names.length; k++) {
+    const n = names[k]; if (!n.trim()) continue;
+    if (want && !want.some(w => fz(w) === fz(n))) continue;
+    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }
+    const blob = rowBlob(sh, k + 1, imgs);
+    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});
+  }
+  return {ok: true, list: list};
 }
 function doPost(e) {
   let out;
@@ -28,6 +48,7 @@ function doPost(e) {
     const r = JSON.parse(e.postData.contents);
     if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');
     if (r.op === 'sig') return reply(sigOp(r));
+    if (r.op === 'sigs') return reply(sigsOp(r));
     const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');
     const ss = SpreadsheetApp.getActive();
     let sh = ss.getSheetByName(name);
