@@ -1125,7 +1125,7 @@ async function syncSheet(){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-11-26 · ៣៣';
+const APP_VER = '2026-11-30 · ៣៤';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPbO9GuUdWRPd0g7hmgwzjeam8jdx_ec63YXalGs3Gvs__LNUvWPS6GqH34ggvoNUy_Q/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1194,6 +1194,7 @@ async function sheetSave(kind, quiet){
     const desc = kind === 'staff' ? 'បុគ្គលិកទីចាត់ការ' : kind === 'homeroom' ? 'ថ្នាក់បន្ទុក ' + (S.s.homeroom || '') : (S.s.subject || '') + ' · ថ្នាក់ ' + (S.s.classes || []).join(', ');
     if (!MCP){
       const j = await scriptCall({op:'save', kind, tab: AGTAB[kind], teacher: S.s.teacher, desc, data: json});
+      S.ui.dirty = S.ui.dirty || {}; S.ui.dirty[kind] = false; save();
       shMsg('✓ បានរក្សាទុក «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» (ជួរទី ' + j.row + ')', false); return;
     }
     await shEnsureTab(kind);
@@ -1201,33 +1202,50 @@ async function sheetSave(kind, quiet){
     const rowNo = (idx >= 0 ? idx : rows.length) + 2;
     const stamp = new Date().toLocaleString('km-KH', {dateStyle:'medium', timeStyle:'short'});
     await MCP.callTool(SHEETSRV, 'update_values', {spreadsheetId: sheetId(), range: `'${AGTAB[kind]}'!A${rowNo}:G${rowNo}`, values: [[S.s.teacher, desc, stamp, ...chunks]]}, {cache:false});
+    S.ui.dirty = S.ui.dirty || {}; S.ui.dirty[kind] = false; save();
     shMsg('✓ បានរក្សាទុក «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» (ជួរទី ' + rowNo + ') · ' + stamp, false);
   }catch(e){ shMsg(shErr(e), true); }
   finally{ sheetBusy = false; }
 }
-async function sheetLoad(kind){
-  if (!shReady()) return;
-  sheetBusy = true; shMsg('កំពុងទាញពី Google Sheet…', false);
+async function sheetLoad(kind, quiet){
+  if (quiet){ if (!shCan() || !S.s.teacher || sheetBusy) return false; }
+  else if (!shReady()) return false;
+  sheetBusy = true; if (!quiet) shMsg('កំពុងទាញពី Google Sheet…', false);
   try{
     let rows, idx;
     if (!MCP){
       const j = await scriptCall({op:'load', kind, tab: AGTAB[kind], teacher: S.s.teacher});
-      if (!j.found){ shMsg('មិនទាន់មានទិន្នន័យរបស់ «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» ទេ។', true); return; }
+      if (!j.found){ if (!quiet) shMsg('មិនទាន់មានទិន្នន័យរបស់ «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» ទេ។', true); return false; }
       rows = [['', '', j.at || '', j.data || '']]; idx = 0;
     } else ({rows, idx} = await shFindRow(kind));
-    if (idx < 0){ shMsg('មិនទាន់មានទិន្នន័យរបស់ «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» ទេ។', true); return; }
+    if (idx < 0){ if (!quiet) shMsg('មិនទាន់មានទិន្នន័យរបស់ «' + S.s.teacher + '» ក្នុងផ្ទាំង «' + AGTAB[kind] + '» ទេ។', true); return false; }
     const json = rows[idx].slice(3, 3 + AGCOLS).join('');
     const d = JSON.parse(json || '{}');
     Object.keys(S.agr).forEach(k => { if (agKindOf(k) === kind) delete S.agr[k]; });
     Object.keys(d).forEach(k => { if (agKindOf(k) === kind) S.agr[k] = String(d[k]); });
-    save(); renderAgree();
+    S.ui.dirty = S.ui.dirty || {}; S.ui.dirty[kind] = false; save();
+    if (quiet) return true;
+    renderAgree();
     shMsg('✓ បានទាញការកែរបស់ «' + S.s.teacher + '» ពីផ្ទាំង «' + AGTAB[kind] + '» · ' + (rows[idx][2] || ''), false);
-  }catch(e){ shMsg(e instanceof SyntaxError ? 'ទិន្នន័យក្នុង Sheet ខូច មិនអាចអានបាន។' : shErr(e), true); }
+    return true;
+  }catch(e){ if (!quiet) shMsg(e instanceof SyntaxError ? 'ទិន្នន័យក្នុង Sheet ខូច មិនអាចអានបាន។' : shErr(e), true); return false; }
   finally{ sheetBusy = false; }
 }
+const autoLoaded = {};
+async function autoLoadAgree(){
+  if (S.ui.autoSheet === false || !shCan() || !S.s.teacher) return;
+  const key = S.s.teacher + '|' + (MCP ? 'm' : 's'); if (autoLoaded[key]) return; autoLoaded[key] = true;
+  S.ui.dirty = S.ui.dirty || {}; let any = false, tries = 0;
+  while (sheetBusy && tries++ < 20) await new Promise(r => setTimeout(r, 300));
+  shMsg('កំពុងភ្ជាប់ Google Sheet…', false);
+  for (const kind of ['subject', 'homeroom', 'staff']){ if (S.ui.dirty[kind]) continue; if (await sheetLoad(kind, true)) any = true; }
+  if (any && S.ui.tab === 'agree'){ renderAgree(); }
+  shMsg(any ? '✓ ភ្ជាប់ Google Sheet ស្វ័យប្រវត្តិ — បានទាញការកែរបស់ «' + S.s.teacher + '» (រក្សាទុកស្វ័យប្រវត្តិក្រោយកែ)' : '✓ ភ្ជាប់ Google Sheet ស្វ័យប្រវត្តិ — មិនទាន់មានទិន្នន័យរក្សាទុករបស់ «' + S.s.teacher + '»', false);
+}
 function sheetDirty(k){
-  if (!S.ui.autoSheet || !shCan() || !S.s.teacher) return;
-  const kind = agKindOf(k); clearTimeout(sheetTimer);
+  const kind = agKindOf(k); S.ui.dirty = S.ui.dirty || {}; S.ui.dirty[kind] = true;
+  if (S.ui.autoSheet === false || !shCan() || !S.s.teacher) return;
+  clearTimeout(sheetTimer);
   sheetTimer = setTimeout(() => { if (sheetBusy) sheetDirty(k); else sheetSave(kind, true); }, 5000);
 }
 
@@ -1365,11 +1383,12 @@ ${k.editable?`<p class="help" style="margin-top:0">ចុចលើអក្ស�
   updatePreview();
 }
 function renderAgree(){
+  setTimeout(autoLoadAgree, 0);
   $('#app').innerHTML = `<div class="split"><div class="card"><h2>កិច្ចព្រមព្រៀងការងារ</h2>
 <p class="help" style="margin-top:0">ចុចលើអក្សរ ឬក្រឡាណាក៏បាន នៅក្នុងការមើលជាមុន ដើម្បីកែ។ ឈ្មោះ មុខវិជ្ជា ថ្នាក់ ឆ្នាំ និងចំនួនសិស្ស (សរុប/ស្រី) ទាញពីការកំណត់ និង Google Sheet ស្វ័យប្រវត្តិ។ តារាងស្តង់ដាទី១ មានមួយតារាងក្នុងមួយថ្នាក់ដែលបានជ្រើស។</p>
 <p class="help">អត្ថបទនិងតារាងរត់បន្តគ្នាតាមទំព័រ។ បើកែអត្ថបទវែងឡើង ហើយទំព័រមិនត្រឹមត្រូវ សូមចុច «រៀបទំព័រឡើងវិញ»។</p>
 <div class="field"><label>ជ្រើសប្រភេទកិច្ចព្រមព្រៀង</label><div class="inline">${['subject','homeroom','staff'].map(k => `<button type="button" class="btn ${curKind()===k?'pri':''}" data-act="agKind" data-v="${k}" aria-pressed="${curKind()===k}">${KIND_LABEL[k]}</button>`).join('')}</div><div class="help">គ្រូបន្ទុកថ្នាក់ប្រើថ្នាក់បន្ទុកក្នុង «១. ការកំណត់»</div></div>
-<div class="field"><label>រក្សាទុកការកែក្នុង Google Sheet (តាមឈ្មោះគ្រូ៖ ${esc(S.s.teacher || '—')})</label><div class="inline"><button type="button" class="btn" data-act="shSave" ${shCan() ? '' : 'disabled'}>រក្សាទុកទៅ Sheet (${KIND_LABEL[curKind()]})</button><button type="button" class="btn" data-act="shLoad" ${shCan() ? '' : 'disabled'}>ទាញពី Sheet</button></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="autoSheet" ${S.ui.autoSheet ? 'checked' : ''} ${shCan() ? '' : 'disabled'}> រក្សាទុកស្វ័យប្រវត្តិក្រោយកែ</label><div class="muted" id="sheetMsg" aria-live="polite" style="margin:6px 0 0">${shCan() ? 'រក្សាទុកក្នុងផ្ទាំង «' + AGTAB[curKind()] + '» (បង្កើតដោយស្វ័យប្រវត្តិ)។' : 'ត្រូវភ្ជាប់ Apps Script ក្នុង «១. ការកំណត់» ដើម្បីប្រើនៅក្រៅ claude.ai។'}</div></div>
+<div class="field"><label>រក្សាទុកការកែក្នុង Google Sheet (តាមឈ្មោះគ្រូ៖ ${esc(S.s.teacher || '—')})</label><div class="inline"><button type="button" class="btn" data-act="shSave" ${shCan() ? '' : 'disabled'}>រក្សាទុកទៅ Sheet (${KIND_LABEL[curKind()]})</button><button type="button" class="btn" data-act="shLoad" ${shCan() ? '' : 'disabled'}>ទាញពី Sheet</button></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="autoSheet" ${S.ui.autoSheet !== false ? 'checked' : ''} ${shCan() ? '' : 'disabled'}> រក្សាទុកស្វ័យប្រវត្តិក្រោយកែ</label><div class="muted" id="sheetMsg" aria-live="polite" style="margin:6px 0 0">${shCan() ? 'រក្សាទុកក្នុងផ្ទាំង «' + AGTAB[curKind()] + '» (បង្កើតដោយស្វ័យប្រវត្តិ)។' : 'ត្រូវភ្ជាប់ Apps Script ក្នុង «១. ការកំណត់» ដើម្បីប្រើនៅក្រៅ claude.ai។'}</div></div>
 <div class="inline"><button class="btn pri" data-act="pdf" id="pdfbtn">Save as PDF</button><button class="btn" data-act="agreflow">រៀបទំព័រឡើងវិញ</button><button class="btn danger" data-act="agreset">កំណត់ការកែឡើងវិញ</button></div></div>
 <div><div class="pvhead"><h2>មើលជាមុន (A4)</h2></div><div class="pv" id="pv"></div></div></div>`;
   updatePreview();
