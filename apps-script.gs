@@ -8,9 +8,15 @@ function fetchBlob(url) {
   const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});
   return res.getResponseCode() === 200 ? res.getBlob() : null;
 }
+function findTab(ss, name) {
+  let sh = ss.getSheetByName(name); if (sh) return sh;
+  const all = ss.getSheets(), k = fz(name).replace(/[.\u17d0\u17cc\u17cb]/g, '');
+  const hit = all.filter(s => fz(s.getName()).replace(/[.\u17d0\u17cc\u17cb]/g, '') === k);
+  return hit.length ? hit[0] : null;
+}
 function sigOp(r) {
-  const sh = SpreadsheetApp.openById(r.sheetId).getSheetByName(r.tab);
-  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};
   const last = sh.getLastRow();
   const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));
   let i = names.findIndex(n => norm(n) === norm(r.teacher));
@@ -27,8 +33,8 @@ function rowBlob(sh, row, imgs) {
   return blob;
 }
 function sigsOp(r) {
-  const sh = SpreadsheetApp.openById(r.sheetId).getSheetByName(r.tab);
-  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};
   const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};
   const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));
   const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();
