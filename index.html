@@ -6,7 +6,7 @@
 <style>:root{color-scheme:light}body{margin:0;font-size:14px}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>សៀវភៅរដ្ឋបាលថ្នាក់</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Moul&family=Noto+Sans+Khmer:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Moul&family=Siemreap&family=Noto+Sans+Khmer:wght@400;500;700&display=swap">
 <style>
 /* Layout: sticky tab bar over one working column; on wide screens the controls sit left and the live A4 preview right. */
 :root{
@@ -114,6 +114,9 @@ textarea{min-height:130px;resize:vertical;font-size:14px}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -642,11 +645,11 @@ ${kv('បង្រៀនមុខវិជ្ជា', ed('subject', S.s.subject)
 ${kv('ឋានៈមន្រ្តីរាជការ', ed('rank', 'គ្រូបង្រៀនកម្រិតមូលដ្ឋាន'))}${kv('ឋានៈវិជ្ជាជីវៈ', ed('prof', 'គ្មាន'))}${kv('ហត្ថលេខា', ed('sign0', '') + sigHtml(10, 'sgp.a', 1))}
 <div style="margin:4mm 0 1mm" class="gr"><b>ធ្វើកិច្ចព្រមព្រៀងលទ្ធផលការងារ និងការអភិវឌ្ឍវិជ្ជាជីវៈប្រចាំឆ្នាំជាមួយ៖</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('r1', 'នាយករងបច្ចេកទេស / នាយកសាលា')}</b></div>
-${kv('ឈ្មោះ', ed('n1', 'សួស ម៉េងសៀ') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('dt1', ''))}${kv('ហត្ថលេខា', ed('sg1', '') + asigHtml('dep', 10, 'sgp.c', 1))}
+${kv('ឈ្មោះ', RN(ed('Nonen1', ASIG.depN || 'សួស ម៉េងសៀ')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('dt1', ''))}${kv('ហត្ថលេខា', ed('sg1', '') + asigHtml('dep', 10, 'sgp.c', 1))}
 <div style="height:14mm"></div>
 <div class="c bl" style="margin:2mm 0"><b>និង</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('r2', 'គណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></div>
-${kv('ឈ្មោះ', ed('n2', 'ជេដ្ធ សេងញិន') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('dt2', ''))}${kv('ហត្ថលេខា', ed('sg2', '') + asigHtml('cmt', 10, 'sgp.d', 1))}
+${kv('ឈ្មោះ', RN(ed('Nonen2', ASIG.cmtN || 'ជេដ្ធ សេងញិន')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('dt2', ''))}${kv('ហត្ថលេខា', ed('sg2', '') + asigHtml('cmt', 10, 'sgp.d', 1))}
 `);
   /* standard 1: one table per class, heading and column header only before the first table */
   const t1 = (c, head) => `<table><colgroup><col style="width:30mm">${'<col>'.repeat(6)}<col style="width:22mm"></colgroup>${head ? agStd1Head(cl) : ''}<tbody>${agStd1Table(c)}</tbody></table>`;
@@ -713,7 +716,7 @@ ${dev('d1', 'លទ្ធផលរំពឹងទុកទី១៖ បរិញ
   'ជួយគ្រូមុខវិជ្ជាផ្សេងទៀតនៅក្នុងសាលា និងនៅសាលារៀនផ្សេងក្នុងមូលដ្ឋាន តាមរយៈការសម្របសម្រួលការប្រជុំបច្ចេកទេសប្រចាំសប្តាហ៍ អំពីការអនុវត្ត «វិធីសាស្រ្តបង្រៀនថ្មី»'
 ], ['ចូលរៀនកម្មវិធីបង្កើនគុណវុឌ្ឍគ្រូបង្រៀន', 'អនុវត្តវិធីសាស្រ្តបង្រៀនថ្មី ធានាសាលារៀនជាប់ពិន្ទុស្តង់ដាទី២', 'ដឹកនាំសកម្មភាពប្រជុំបច្ចេកទេសប្រចាំ នៅកម្រិតខេត្ត និងតំបន់ដើម្បីជួយគ្រូក្នុងសាលា និងក្រៅសាលាអំពីការអនុវត្តវិធីសាស្រ្តបង្រៀនថ្មី'])}
 <!--B--><div class="sigs">
- <div><div>បានពិនិត្យត្រឹមត្រូវ<br>${ed('f.d1', agLunar())}<br>${ed('f.p1', agSolar())}</div><div class="pu" style="margin-top:2mm"><b>${ed('f.r1', 'នាយករងបច្ចេកទេស / នាយកសាលា')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'sgp.e')}</div><div>${ed('f.n1', '')}</div></div>
+ <div><div>បានពិនិត្យត្រឹមត្រូវ<br>${ed('f.d1', agLunar())}<br>${ed('f.p1', agSolar())}</div><div class="pu" style="margin-top:2mm"><b>${ed('f.r1', 'នាយករងបច្ចេកទេស / នាយកសាលា')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'sgp.e')}</div><div>${RN(ed('f.n1', ASIG.depN || ''))}</div></div>
  <div><div>${ed('f.d2', agLunar())}<br>${ed('f.p2', ed_ph())}</div><div class="pu" style="margin-top:2mm"><b>${ed('f.r2', 'គ្រូមុខវិជ្ជា')}</b></div><div style="height:16mm">${sigHtml(15, 'sgp.b')}</div><div>${ed('f.n2', S.s.teacher)}</div></div>
 </div>
 <div class="c" style="margin-top:3mm">បានពិនិត្យ និងឯកភាព<br>${ed('f.d3', agLunar())}<br><span class="pu"><b>${ed('f.r3', 'គណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></span><div style="height:14mm"></div>${ed('f.n3', '')}</div>
@@ -744,11 +747,11 @@ ${kv('ទទួលបន្ទុកថ្នាក់ទី', ed('h.cls', c ? k
 ${kv('ឋានៈមន្រ្តីរាជការ', ed('rank', 'គ្រូបង្រៀនកម្រិតមូលដ្ឋាន'))}${kv('ឋានៈវិជ្ជាជីវៈ', ed('prof', 'គ្មាន'))}${kv('ហត្ថលេខា', ed('h.sign0', '') + sigHtml(10, 'h.sgp.a', 1))}
 <div style="margin:4mm 0 1mm" class="gr"><b>ធ្វើកិច្ចព្រមព្រៀងលទ្ធផលការងារ និងការអភិវឌ្ឍវិជ្ជាជីវៈប្រចាំឆ្នាំជាមួយ៖</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('r1', 'នាយករងបច្ចេកទេស / នាយកសាលា')}</b></div>
-${kv('ឈ្មោះ', ed('n1', 'សួស ម៉េងសៀ') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('h.dt1', ''))}${kv('ហត្ថលេខា', ed('h.sg1', '') + asigHtml('dep', 10, 'h.sgp.c', 1))}
+${kv('ឈ្មោះ', RN(ed('Nonen1', ASIG.depN || 'សួស ម៉េងសៀ')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('h.dt1', ''))}${kv('ហត្ថលេខា', ed('h.sg1', '') + asigHtml('dep', 10, 'h.sgp.c', 1))}
 <div style="height:14mm"></div>
 <div class="c bl" style="margin:2mm 0"><b>និង</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('r2', 'គណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></div>
-${kv('ឈ្មោះ', ed('n2', 'ជេដ្ធ សេងញិន') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('h.dt2', ''))}${kv('ហត្ថលេខា', ed('h.sg2', '') + asigHtml('cmt', 10, 'h.sgp.d', 1))}
+${kv('ឈ្មោះ', RN(ed('Nonen2', ASIG.cmtN || 'ជេដ្ធ សេងញិន')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('h.dt2', ''))}${kv('ហត្ថលេខា', ed('h.sg2', '') + asigHtml('cmt', 10, 'h.sgp.d', 1))}
 `);
   /* standard 1: every subject, planned row from Settings percentage table */
   const G = ['A','B','C','D','E','F'], plan = agPlan(t, f);
@@ -825,7 +828,7 @@ ${dev('h.d1', 'លទ្ធផលរំពឹងទុកទី១៖ បរិ�
   'ដឹកនាំប្រជុំបច្ចេកទេសប្រចាំខែ ជាមួយគ្រូមុខវិជ្ជា និងគ្រូបន្ទុកថ្នាក់ទាំងអស់ ក្នុងកម្រិតថ្នាក់ អំពីការអនុវត្ត «វិធីសាស្រ្តបង្រៀនថ្មី» ដើម្បីកែលម្អរបៀបធ្វើកិច្ចការឱ្យកាន់តែប្រសើរឡើង'
 ], ['ចូលរៀនកម្មវិធីបង្កើនគុណវុឌ្ឍគ្រូបង្រៀន', 'អនុវត្តវិធីសាស្រ្តបង្រៀនថ្មី ធានាសាលារៀនជាប់ពិន្ទុស្តង់ដាទី២'])}
 <!--B--><div class="sigs">
- <div><div>បានពិនិត្យត្រឹមត្រូវ<br>${ed('hf.d1', agLunar())}<br>${ed('hf.p1', agSolar())}</div><div class="pu" style="margin-top:2mm"><b>${ed('hf.r1', 'នាយករងបច្ចេកទេស')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'h.sgp.e')}</div><div>${ed('hf.n1', '')}</div></div>
+ <div><div>បានពិនិត្យត្រឹមត្រូវ<br>${ed('hf.d1', agLunar())}<br>${ed('hf.p1', agSolar())}</div><div class="pu" style="margin-top:2mm"><b>${ed('hf.r1', 'នាយករងបច្ចេកទេស')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'h.sgp.e')}</div><div>${RN(ed('hf.n1', ASIG.depN || ''))}</div></div>
  <div><div>${ed('hf.d2', agLunar())}<br>${ed('hf.p2', ed_ph())}</div><div class="pu" style="margin-top:2mm"><b>${ed('hf.r2', 'គ្រូបន្ទុកថ្នាក់')}</b></div><div style="height:16mm">${sigHtml(15, 'h.sgp.b')}</div><div>${ed('hf.n2', S.s.teacher)}</div></div>
 </div>
 <div class="c" style="margin-top:3mm">បានឃើញ និងឯកភាព<br>${ed('hf.d3', agLunar())}<br>${ed('hf.p3', agSolar())}<br><span class="pu"><b>${ed('hf.r3', 'គណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></span><div style="height:14mm"></div>${ed('hf.n3', '')}</div>
@@ -864,15 +867,15 @@ ${kv('ឈ្មោះបុគ្គលិកទីចាត់ការ', '<b c
 ${kv('ឋានៈមន្រ្តីរាជការ', ed('o.rank', ''))}${kv('ឋានៈវិជ្ជាជីវៈ', ed('o.prof', ''))}${kv('ហត្ថលេខា', ed('o.sign0', '') + sigHtml(10, 'o.sgp.a', 1))}
 <div style="margin:4mm 0 1mm" class="gr"><b>ធ្វើកិច្ចព្រមព្រៀងលទ្ធផលការងារ និងការអភិវឌ្ឍវិជ្ជាជីវៈប្រចាំឆ្នាំជាមួយ៖</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('o.r1', 'នាយក ឬនាយករងសាលារៀន')}</b></div>
-${kv('ឈ្មោះ', ed('o.n1', 'សួស ម៉េងសៀ') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('o.g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('o.dt1', ''))}${kv('ហត្ថលេខា', ed('o.sg1', '') + asigHtml('dep', 10, 'o.sgp.c', 1))}
+${kv('ឈ្មោះ', RN(ed('o.n1', ASIG.depN || 'សួស ម៉េងសៀ')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('o.g1', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ ឯកភាព', ed('o.dt1', ''))}${kv('ហត្ថលេខា', ed('o.sg1', '') + asigHtml('dep', 10, 'o.sgp.c', 1))}
 <div style="height:12mm"></div>
 <div class="c bl" style="margin:2mm 0"><b>និង</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('o.r2', 'ប្រធានគណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></div>
-${kv('ឈ្មោះ', ed('o.n2', 'ជេដ្ធ សេងញិន') + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('o.g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ អនុម័ត', ed('o.dt2', ''))}${kv('ហត្ថលេខា', ed('o.sg2', '') + asigHtml('cmt', 10, 'o.sgp.d', 1))}
+${kv('ឈ្មោះ', RN(ed('o.n2', ASIG.cmtN || 'ជេដ្ធ សេងញិន')) + ' &nbsp;&nbsp;&nbsp;ភេទ៖ ' + ed('o.g2', 'ប្រុស'))}${kv('ថ្ងៃខែឆ្នាំ អនុម័ត', ed('o.dt2', ''))}${kv('ហត្ថលេខា', ed('o.sg2', '') + asigHtml('cmt', 10, 'o.sgp.d', 1))}
 `);
   B(`<table><colgroup><col style="width:34mm"><col></colgroup><thead><tr><th>${ed('o.th1', 'តួនាទី')}</th><th>${ed('o.th2', 'ភារកិច្ច បុគ្គលិកទីចាត់ការ')}</th></tr></thead><tbody><tr><td class="m"><b>${ed('o.role', 'ប្រ.ច. ០៤ (បុគ្គលិកទីចាត់ការ)')}</b></td><td style="text-align:left">${STAFF_DUTIES.map((t, i) => `<div style="display:flex;gap:6px;margin:0 0 2mm"><b>${toKh(i + 1)}.</b><div style="flex:1">${ed('o.duty.' + i, t)}</div></div>`).join('')}</td></tr></tbody></table>`);
   B(`<div class="sigs">
- <div><div>${ed('of.d1', agLunar())}<br>${ed('of.p1', agSolar())}</div><div style="margin-top:2mm">បានឃើញ និងឯកភាព</div><div class="pu"><b>${ed('of.r1', 'នាយក ឬ នាយករងសាលា')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'o.sgp.e')}</div><div>${ed('of.n1', '')}</div></div>
+ <div><div>${ed('of.d1', agLunar())}<br>${ed('of.p1', agSolar())}</div><div style="margin-top:2mm">បានឃើញ និងឯកភាព</div><div class="pu"><b>${ed('of.r1', 'នាយក ឬ នាយករងសាលា')}</b></div><div style="height:16mm">${asigHtml('dep', 15, 'o.sgp.e')}</div><div>${RN(ed('of.n1', ASIG.depN || ''))}</div></div>
  <div><div>${ed('of.d2', agLunar())}<br>${ed('of.p2', agSolar())}</div><div class="pu" style="margin-top:2mm"><b>${ed('of.r2', 'អ្នកទទួលបន្ទុក')}</b></div><div style="height:16mm">${sigHtml(15, 'o.sgp.b')}</div><div>${ed('of.n2', S.s.teacher)}</div></div>
 </div>
 <div class="c" style="margin-top:3mm">បានឃើញ និងអនុម័ត<br>${ed('of.d3', agLunar())}<br>${ed('of.p3', agSolar())}<br><span class="pu"><b>${ed('of.r3', 'ប្រធានគណៈកម្មការគ្រប់គ្រងសាលារៀន')}</b></span><div style="height:14mm"></div>${ed('of.n3', '')}</div>
@@ -927,7 +930,7 @@ function updatePreview(){
 }
 function buildDocument(r, title){
   return '<!doctype html><html lang="km"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title>' +
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Moul&family=Noto+Sans+Khmer:wght@400;700&display=swap">' +
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Moul&family=Siemreap&family=Noto+Sans+Khmer:wght@400;700&display=swap">' +
     '<style>@page{size:A4 ' + (r.land ? 'landscape' : 'portrait') + ';margin:0}' + DOC_CSS + PRINT_CSS + '</style></head><body>' +
     '<div class="bar"><button onclick="window.print()">ព្រីន / រក្សាទុកជា PDF</button><span>ឬចុច Ctrl+P (Mac: ⌘P) ហើយជ្រើស «Margins: None»</span></div>' +
     r.pages.join('') + '<scr' + 'ipt>' + FIT_JS + 'window.addEventListener("load",function(){var go=function(){setTimeout(function(){window.print()},400)};if(document.fonts&&document.fonts.ready){document.fonts.ready.then(go)}else{go()}});</scr' + 'ipt></body></html>';
@@ -1183,6 +1186,7 @@ const ASIG_KEY = 'sovphov-asig-v1', ASIG_NAME = '★ហត្ថលេខាអ�
 const ASIG_SLOTS = [['dep', 'នាយករងបច្ចេកទេស / នាយក'], ['cmt', 'គណៈកម្មការគ្រប់គ្រងសាលារៀន']];
 let ASIG = {}; try{ ASIG = JSON.parse(localStorage.getItem(ASIG_KEY) || '{}') || {}; }catch(e){ ASIG = {}; }
 function asigSaveLocal(){ try{ localStorage.setItem(ASIG_KEY, JSON.stringify(ASIG)); }catch(e){} }
+const RN = x => `<span style="color:#e00000;font-family:'Khmer OS Siemreap','Siemreap','Khmer OS Battambang','Noto Sans Khmer',sans-serif">${x}</span>`;
 function asigHtml(slot, mm, id, inline){ if (S.s.showSig === false) return ''; const d = ASIG[slot]; return d ? imgSig(d, mm, id, inline) : ''; }
 function asigMsg(t, err){ const el = document.getElementById('asigMsg'); if (el){ el.textContent = t; el.className = err ? 'msg err' : 'muted'; } }
 let asigBusy = false, asigPulled = false;
@@ -1211,6 +1215,7 @@ async function asigPull(){
     else { const {rows, idx} = await shFindRow('subject', ASIG_NAME); if (idx < 0) return; json = rows[idx].slice(3, 3 + AGCOLS).join(''); }
     const d = JSON.parse(json || '{}'); let ch = false;
     ASIG_SLOTS.forEach(([k]) => { if (typeof d[k] === 'string' && d[k].startsWith('data:image') && d[k] !== ASIG[k]){ ASIG[k] = d[k]; ch = true; } });
+    ASIG_SLOTS.forEach(([k]) => { if (typeof d[k + 'N'] === 'string' && d[k + 'N'] !== ASIG[k + 'N']){ ASIG[k + 'N'] = d[k + 'N']; ch = true; } });
     if (ch){ asigSaveLocal(); if (S.ui.tab === 'agree'){ renderAgree(); } }
   }catch(e){ asigPulled = false; }
 }
@@ -1228,7 +1233,7 @@ async function asigFile(file){
 }
 function asigCard(){
   return `<div class="field"><label>ហត្ថលេខា នាយករងបច្ចេកទេស និងគណៈកម្មការ (បញ្ចូលតែម្តង ម៉ាស៊ីនណាក៏ឃើញ)</label>` + ASIG_SLOTS.map(([k, t]) =>
-    `<div class="inline" style="align-items:center;margin:4px 0"><span style="min-width:150px">${t}</span><span style="display:inline-block;min-width:44px;min-height:28px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${ASIG[k] ? `<img src="${ASIG[k]}" alt="" style="height:26px;max-width:90px;object-fit:contain">` : '<small class="muted">—</small>'}</span><button type="button" class="btn sm" data-act="asigAdd" data-slot="${k}">${ASIG[k] ? 'ប្តូរ' : 'បន្ថែម'}</button>${ASIG[k] ? `<button type="button" class="btn sm" data-act="asigDel" data-slot="${k}">លុប</button>` : ''}</div>`).join('')
+    `<div class="inline" style="align-items:center;margin:4px 0"><span style="min-width:150px">${t}</span><span style="display:inline-block;min-width:44px;min-height:28px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${ASIG[k] ? `<img src="${ASIG[k]}" alt="" style="height:26px;max-width:90px;object-fit:contain">` : '<small class="muted">—</small>'}</span><input type="text" data-asigname="${k}" value="${esc(ASIG[k + 'N'] || '')}" placeholder="ឈ្មោះ (ក្រហម)" aria-label="ឈ្មោះ ${t}" style="width:130px"><button type="button" class="btn sm" data-act="asigAdd" data-slot="${k}">${ASIG[k] ? 'ប្តូរ' : 'បន្ថែម'}</button>${ASIG[k] ? `<button type="button" class="btn sm" data-act="asigDel" data-slot="${k}">លុប</button>` : ''}</div>`).join('')
     + `<input type="file" id="asigFile" accept="image/*" hidden><div class="muted" id="asigMsg" aria-live="polite" style="margin-top:4px">រក្សាទុកក្នុង Google Sheet (ផ្ទាំង «${AGTAB.subject}» ជួរ ${ASIG_NAME}) · អូសរូបក្នុងការមើលជាមុនដើម្បីរំកិល។</div></div>`;
 }
 function shMsgSig(t, err){ const el = document.getElementById('sigMsg'); if (el){ el.textContent = t; el.className = err ? 'msg err' : 'muted'; } }
@@ -1241,7 +1246,7 @@ function shrinkImg(dataUrl, maxW){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-12-01 · ៤៦';
+const APP_VER = '2026-12-01 · ៤៧';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPbO9GuUdWRPd0g7hmgwzjeam8jdx_ec63YXalGs3Gvs__LNUvWPS6GqH34ggvoNUy_Q/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1620,8 +1625,10 @@ function show(tab){ S.ui.tab = tab; save(); renderTabs(); RENDER[tab](); renderS
   document.addEventListener('dblclick', e => { const im = e.target.closest && e.target.closest('img.sgimg'); if (!im || !im.closest('#pv')) return;
     delete S.agr[im.dataset.sgk]; save(); sheetDirty(im.dataset.sgk); updatePreview(); });
 })();
+let asigTimer = 0;
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.dataset && t.dataset.asigname){ ASIG[t.dataset.asigname + 'N'] = t.value; asigSaveLocal(); clearTimeout(asigTimer); asigTimer = setTimeout(() => { updatePreview(); asigPush(); }, 900); return; }
   if (t.id === 'ttq'){ ttq = t.value; const pos = t.selectionStart; renderTeachers(); const n = $('#ttq'); if (n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(x){} } return; }
   if (t.dataset.tinfo){ S.s.tinfo = S.s.tinfo || {}; const o = S.s.tinfo[t.dataset.tinfo] = S.s.tinfo[t.dataset.tinfo] || {}; o[t.dataset.f] = t.value; save();
     clearTimeout(tPrevTimer); tPrevTimer = setTimeout(updatePreview, 350); return; }
