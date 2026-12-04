@@ -171,6 +171,9 @@ textarea{min-height:130px;resize:vertical;font-size:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 <div class="top">
@@ -1255,7 +1258,7 @@ async function asigFile(file){
 }
 function asigCard(){
   return `<div class="field"><label>ហត្ថលេខា នាយករងបច្ចេកទេស និងគណៈកម្មការ (បញ្ចូលតែម្តង ម៉ាស៊ីនណាក៏ឃើញ)</label>` + ASIG_SLOTS.map(([k, t]) =>
-    `<div class="inline" style="align-items:center;margin:4px 0"><span style="min-width:150px">${t}</span><span style="display:inline-block;min-width:44px;min-height:28px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${ASIG[k] ? `<img src="${ASIG[k]}" alt="" style="height:26px;max-width:90px;object-fit:contain">` : '<small class="muted">—</small>'}</span><input type="text" data-asigname="${k}" value="${esc(ASIG[k + 'N'] || '')}" placeholder="ឈ្មោះ" aria-label="ឈ្មោះ ${t}" style="width:130px"><button type="button" class="btn sm" data-act="asigAdd" data-slot="${k}">${ASIG[k] ? 'ប្តូរ' : 'បន្ថែម'}</button>${ASIG[k] ? `<button type="button" class="btn sm" data-act="asigDel" data-slot="${k}">លុប</button>` : ''}</div>`).join('')
+    `<div class="inline" style="align-items:center;margin:4px 0;flex-wrap:wrap"><span style="min-width:150px">${t}</span><span style="display:inline-block;min-width:44px;min-height:28px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${ASIG[k] ? `<img src="${ASIG[k]}" alt="" style="height:26px;max-width:90px;object-fit:contain">` : '<small class="muted">—</small>'}</span><input type="text" data-asigname="${k}" value="${esc(ASIG[k + 'N'] || '')}" placeholder="ឈ្មោះ" aria-label="ឈ្មោះ ${t}" style="width:130px"><button type="button" class="btn sm" data-act="asigAdd" data-slot="${k}">${ASIG[k] ? 'ប្តូរ' : 'បន្ថែម'}</button>${ASIG[k] ? `<button type="button" class="btn sm" data-act="asigDel" data-slot="${k}">លុប</button>` : ''}</div>`).join('')
     + `<input type="file" id="asigFile" accept="image/*" hidden><div class="muted" id="asigMsg" aria-live="polite" style="margin-top:4px">រក្សាទុកក្នុង Google Sheet (ផ្ទាំង «${AGTAB.subject}» ជួរ ${ASIG_NAME}) · អូសរូបក្នុងការមើលជាមុនដើម្បីរំកិល។</div></div>`;
 }
 function shMsgSig(t, err){ const el = document.getElementById('sigMsg'); if (el){ el.textContent = t; el.className = err ? 'msg err' : 'muted'; } }
@@ -1268,7 +1271,7 @@ function shrinkImg(dataUrl, maxW){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-12-01 · ៥៤';
+const APP_VER = '2026-12-05 · ៥៥';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPbO9GuUdWRPd0g7hmgwzjeam8jdx_ec63YXalGs3Gvs__LNUvWPS6GqH34ggvoNUy_Q/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1582,6 +1585,86 @@ ${k.editable?`<p class="help" style="margin-top:0">ចុចលើអក្ស�
 <div><div class="pvhead"><h2>មើលជាមុន</h2></div><div class="pv" id="pv"></div></div></div>`;
   updatePreview();
 }
+
+/* ---------- import the "ដើមឆ្នាំ" grade counts (A-F per class) from Excel/CSV ---------- */
+const XL_GR = ['A','B','C','D','E','F'];
+const xlNormCls = s => String(s == null ? '' : s).replace(/[០-៩]/g, d => '០១២៣៤៥៦៧៨៩'.indexOf(d)).replace(/ថ្នាក់ទី|ថ្នាក់|class/gi, '').replace(/\s+/g, '').toUpperCase();
+const xlNum = v => { if (v == null || v === '') return ''; const s = String(v).replace(/[០-៩]/g, d => '០១២៣៤៥៦៧៨៩'.indexOf(d)).replace(/[^\d.\-]/g, ''); return s === '' ? '' : String(Math.round(parseFloat(s))); };
+function xlMsg(t, err){ const el = document.getElementById('xlMsg'); if (el){ el.textContent = t; el.className = err ? 'msg err' : 'muted'; } }
+function colIdx(ref){ const m = /^([A-Z]+)/.exec(ref) || ['', 'A']; let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
+async function xlReadRows(file){
+  const name = (file.name || '').toLowerCase();
+  if (/\.(csv|txt)$/.test(name)){
+    let t = await file.text(); t = t.replace(/^﻿/, '');
+    const first = t.split(/\r?\n/)[0] || '', sep = (first.match(/\t/g) || []).length > (first.match(/[,;]/g) || []).length ? '\t' : (first.split(';').length > first.split(',').length ? ';' : ',');
+    return t.split(/\r?\n/).filter(l => l.trim() !== '').map(l => { const out = []; let cur = '', q = false;
+      for (let i = 0; i < l.length; i++){ const c = l[i]; if (q){ if (c === '"'){ if (l[i + 1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; } else if (c === '"') q = true; else if (c === sep){ out.push(cur); cur = ''; } else cur += c; }
+      out.push(cur); return out; });
+  }
+  if (!window.JSZip) throw new Error('មិនអាចផ្ទុកឧបករណ៍អាន Excel បានទេ (ពិនិត្យអ៊ីនធឺណិត)');
+  const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+  const dp = new DOMParser();
+  const txt = async p => { const f = zip.file(p); return f ? dp.parseFromString(await f.async('string'), 'application/xml') : null; };
+  const ss = []; const sx = await txt('xl/sharedStrings.xml');
+  if (sx) sx.querySelectorAll('si').forEach(si => ss.push([...si.querySelectorAll('t')].map(t => t.textContent).join('')));
+  let path = 'xl/worksheets/sheet1.xml';
+  if (!zip.file(path)){ const k = Object.keys(zip.files).filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort(); if (!k.length) throw new Error('មិនមានសន្លឹកទិន្នន័យ'); path = k[0]; }
+  const doc = await txt(path), rows = [];
+  doc.querySelectorAll('sheetData > row').forEach(r => { const arr = [];
+    r.querySelectorAll(':scope > c').forEach(c => { const i = colIdx(c.getAttribute('r') || ''), t = c.getAttribute('t'); let v = '';
+      if (t === 's'){ const x = c.querySelector('v'); v = x ? ss[+x.textContent] : ''; }
+      else if (t === 'inlineStr'){ v = [...c.querySelectorAll('t')].map(x => x.textContent).join(''); }
+      else { const x = c.querySelector('v'); v = x ? x.textContent : ''; }
+      arr[i] = v; });
+    if (arr.some(x => x != null && String(x).trim() !== '')) rows.push(arr); });
+  return rows;
+}
+function xlGradeCols(rows){
+  for (let i = 0; i < Math.min(rows.length, 6); i++){ const r = rows[i].map(x => String(x == null ? '' : x).trim().toUpperCase()); const idx = XL_GR.map(g => r.indexOf(g)); if (idx.every(x => x >= 0)) return idx; }
+  return [2, 4, 6, 8, 10, 12];
+}
+async function xlImport(file, ri){
+  const label = ri === 0 ? 'ដើមឆ្នាំ' : 'សម្រេចចុងឆ្នាំ';
+  try{
+    const rows = await xlReadRows(file); if (!rows.length){ xlMsg('ឯកសារទទេ។', true); return; }
+    const cols = xlGradeCols(rows), mine = classes(), map = {}; mine.forEach(c => map[xlNormCls(c)] = c);
+    const subjN = s => String(s == null ? '' : s).replace(/\s+/g, '');
+    const mySub = subjN(S.s.subject), byCls = {}, skip = [];
+    rows.forEach(r => { const raw = String(r[0] == null ? '' : r[0]).trim(); if (!raw) return; const c = map[xlNormCls(raw)]; if (!c){ if (!/^(ថ្នាក់|សរុប)/.test(raw) && raw.length < 14) skip.push(raw); return; } (byCls[c] = byCls[c] || []).push(r); });
+    let ok = 0; const note = [];
+    Object.keys(byCls).forEach(c => { const list = byCls[c]; let r = list.find(x => mySub && subjN(x[1]) === mySub);
+      if (!r){ if (list.length === 1) r = list[0]; else { note.push(c + ' (ច្រើនមុខវិជ្ជា មិនត្រូវនឹង «' + (S.s.subject || '') + '»)'); return; } }
+      cols.forEach((ci, g) => { const t = xlNum(r[ci]), f = xlNum(r[ci + 1]); const k = 's1.' + c + '.' + ri + '.' + g;
+        if (t === '' && f === '') delete S.agr[k]; else S.agr[k] = (+t ? t + '/' + (f || 0) : '0'); });
+      sheetDirty('s1.' + c + '.' + ri + '.0'); ok++; });
+    const miss = mine.filter(c => !byCls[c]);
+    save(); updatePreview();
+    xlMsg(ok ? '✓ នាំចូល «' + label + '» ' + ok + ' ថ្នាក់' + (miss.length ? ' · ថ្នាក់ដែលគ្មានក្នុងឯកសារ៖ ' + miss.join(', ') : '') + (note.length ? ' · រំលង៖ ' + note.join('; ') : '') : '✗ រកមិនឃើញថ្នាក់ត្រូវគ្នា។ ជួរទី១ ត្រូវជាថ្នាក់ (ឧ. ៩C ឬ 9C)។ ថ្នាក់របស់គ្រូ៖ ' + mine.join(', '), !ok);
+  }catch(e){ xlMsg('នាំចូលមិនបាន៖ ' + ((e && e.message) || e), true); }
+}
+async function xlTemplate(){
+  if (!window.JSZip){ toast('មិនអាចផ្ទុកឧបករណ៍ Excel បានទេ។'); return; }
+  const mine = classes().length ? classes() : ['9C']; const esc2 = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const L = c => String.fromCharCode(65 + c);
+  const s = (ref, v) => `<c r="${ref}" t="inlineStr"><is><t>${esc2(v)}</t></is></c>`;
+  let r1 = s('A1', 'ថ្នាក់') + s('B1', 'មុខវិជ្ជា'), r2 = '', merges = ['A1:A2', 'B1:B2', 'O1:P1'];
+  XL_GR.forEach((g, i) => { const c = 2 + i * 2; r1 += s(L(c) + '1', g); merges.push(L(c) + '1:' + L(c + 1) + '1'); r2 += s(L(c) + '2', 'សរុប') + s(L(c + 1) + '2', 'ស្រី'); });
+  r1 += s('O1', 'សរុប'); r2 += s('O2', 'សរុប') + s('P2', 'ស្រី');
+  const body = mine.map((c, i) => { const r = i + 3; return `<row r="${r}">` + s('A' + r, c) + s('B' + r, S.s.subject || '') + '</row>'; }).join('');
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="10" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="16" width="8" customWidth="1"/></cols><sheetData><row r="1">' + r1 + '</row><row r="2">' + r2 + '</row>' + body + '</sheetData><mergeCells count="' + merges.length + '">' + merges.map(m => `<mergeCell ref="${m}"/>`).join('') + '</mergeCells></worksheet>';
+  const z = new window.JSZip();
+  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  z.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="និទ្ទេសតាមមុខវិជ្ជា" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  z.file('xl/worksheets/sheet1.xml', sheet);
+  saveFile('គំរូនាំចូលនិទ្ទេស.xlsx', await z.generateAsync({type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+let xlTarget = 0;
+function xlCard(){
+  if (curKind() !== 'subject') return '';
+  return `<div class="field"><label>នាំចូលនិទ្ទេស A–F (សរុប/ស្រី) ពី Excel ក្នុងតារាងនិទ្ទេស</label><div class="inline" style="flex-wrap:wrap"><button type="button" class="btn" data-act="xlTpl">ទាញយកគំរូ Excel</button><button type="button" class="btn pri" data-act="xlPick" data-ri="0">នាំចូលនិទ្ទេសដើមឆ្នាំ</button><button type="button" class="btn pri" data-act="xlPick" data-ri="2">នាំចូលនិទ្ទេសសម្រេចចុងឆ្នាំ</button><input type="file" id="xlFile" accept=".xlsx,.csv,.txt" hidden></div><div class="muted" id="xlMsg" aria-live="polite" style="margin-top:4px">ទម្រង់៖ ថ្នាក់ | មុខវិជ្ជា | A (សរុប, ស្រី) … F (សរុប, ស្រី) | សរុប។ ប្រើគំរូតែមួយសម្រាប់ទាំងពីរ ហើយផ្គូផ្គងតាមថ្នាក់ និងមុខវិជ្ជារបស់គ្រូ។</div></div>`;
+}
 function renderAgree(){
   setTimeout(autoLoadAgree, 0); setTimeout(asigPull, 50);
   $('#app').innerHTML = `<div class="split"><div class="card"><h2>កិច្ចព្រមព្រៀងការងារ</h2>
@@ -1589,6 +1672,7 @@ function renderAgree(){
 <p class="help">អត្ថបទនិងតារាងរត់បន្តគ្នាតាមទំព័រ។ បើកែអត្ថបទវែងឡើង ហើយទំព័រមិនត្រឹមត្រូវ សូមចុច «រៀបទំព័រឡើងវិញ»។</p>
 <div class="field"><label>ជ្រើសប្រភេទកិច្ចព្រមព្រៀង</label><div class="inline">${['subject','homeroom','staff'].map(k => `<button type="button" class="btn ${curKind()===k?'pri':''}" data-act="agKind" data-v="${k}" aria-pressed="${curKind()===k}">${KIND_LABEL[k]}</button>`).join('')}</div><div class="help">គ្រូបន្ទុកថ្នាក់ប្រើថ្នាក់បន្ទុកក្នុង «១. ការកំណត់»</div></div>
 <div class="field"><label>រក្សាទុកការកែក្នុង Google Sheet (តាមឈ្មោះគ្រូ៖ ${esc(S.s.teacher || '—')})</label><div class="inline"><button type="button" class="btn" data-act="shSave" ${shCan() ? '' : 'disabled'}>រក្សាទុកទៅ Sheet (${KIND_LABEL[curKind()]})</button><button type="button" class="btn" data-act="shLoad" ${shCan() ? '' : 'disabled'}>ទាញពី Sheet</button></div><label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-weight:400"><input type="checkbox" id="autoSheet" ${S.ui.autoSheet !== false ? 'checked' : ''} ${shCan() ? '' : 'disabled'}> រក្សាទុកស្វ័យប្រវត្តិក្រោយកែ</label><div class="muted" id="sheetMsg" aria-live="polite" style="margin:6px 0 0">${shCan() ? 'រក្សាទុកក្នុងផ្ទាំង «' + AGTAB[curKind()] + '» (បង្កើតដោយស្វ័យប្រវត្តិ)។' : 'ត្រូវភ្ជាប់ Apps Script ក្នុង «១. ការកំណត់» ដើម្បីប្រើនៅក្រៅ claude.ai។'}</div></div>
+${xlCard()}
 ${asigCard()}
 <div class="inline"><button class="btn pri" data-act="pdf" id="pdfbtn">Save as PDF</button><button class="btn" data-act="agreflow">រៀបទំព័រឡើងវិញ</button><button class="btn danger" data-act="agreset">កំណត់ការកែឡើងវិញ</button></div></div>
 <div><div class="pvhead"><h2>មើលជាមុន (A4)</h2></div><div class="pv" id="pv"></div></div></div>`;
@@ -1690,6 +1774,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'xlFile'){ const f = t.files && t.files[0]; if (f) xlImport(f, xlTarget); t.value = ''; return; }
   if (t.id === 'asigFile'){ const f = t.files && t.files[0]; asigFile(f); t.value = ''; return; }
   if (t.id === 'tsigFile'){ const f = t.files && t.files[0]; if (!f || !tsigTarget) return; const rd = new FileReader(), who = tsigTarget;
     rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ const m = $('#tmsg'); if (m) m.textContent = 'មិនអាចបើករូបនេះបានទេ។'; return; }
@@ -1792,6 +1877,8 @@ document.addEventListener('click', async e => {
   else if (a === 'shLoad') sheetLoad(curKind());
   else if (a === 'agKind'){ S.ui.agKind = b.dataset.v; save(); renderAgree(); }
   else if (a === 'agreflow') updatePreview();
+  else if (a === 'xlTpl'){ xlTemplate(); }
+  else if (a === 'xlPick'){ xlTarget = +b.dataset.ri; $('#xlFile').click(); }
   else if (a === 'planYearBtn'){ S.s.plan.year = +b.dataset.y; clearPlanEdits(); save(); renderSettings(); }
   else if (a === 'planReset'){ S.s.plan = normPlan(null); clearPlanEdits(); save(); renderSettings(); toast('បានកំណត់ភាគរយដើម'); }
   else if (a === 'agreset'){ S.agr = {}; save(); updatePreview(); toast('បានកំណត់ការកែឡើងវិញ'); }
