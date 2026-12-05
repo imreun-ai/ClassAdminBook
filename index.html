@@ -177,6 +177,9 @@ textarea{min-height:130px;resize:vertical;font-size:14px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 <div class="top">
@@ -1149,13 +1152,46 @@ async function getRows(range, keep, sid){
   if (typeof p === 'string'){ try{ p = JSON.parse(p); }catch(e){ p = null; } }
   return (p && (p.values || (p.valueRange && p.valueRange.values))) || [];
 }
+
+/* ---------- teacher signature stored in the Google Sheet: tab «ឈ្មោះគ្រូ» column D ---------- */
+const SHEET_CELL_MAX = 48000;
+function loadImg(src){ return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+async function sigForSheet(dataUrl){
+  const im = await loadImg(dataUrl);
+  for (const w of [320, 260, 200, 160]){
+    const k = Math.min(1, w / im.width), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const out = c.toDataURL('image/png'); if (out.length <= SHEET_CELL_MAX) return out;
+  }
+  const c = document.createElement('canvas'), k = Math.min(1, 220 / im.width); c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+  for (const q of [0.8, 0.6, 0.45]){ const out = c.toDataURL('image/jpeg', q); if (out.length <= SHEET_CELL_MAX) return out; }
+  return '';
+}
+async function tsigPush(name){
+  const say = (t, e) => { const m = document.getElementById('tmsg') || document.getElementById('sigMsg'); if (m){ m.textContent = t; m.className = e ? 'msg err' : 'muted'; } try{ shMsgSig(t, !!e); }catch(x){} };
+  if (!name) return;
+  if (!shCan()){ say('រក្សាទុកក្នុងម៉ាស៊ីននេះ (មិនទាន់ភ្ជាប់ Google Sheet)។', false); return; }
+  let data = '';
+  try{ const d = sigGet(name); if (d){ data = await sigForSheet(d); if (!data){ say('រូបហត្ថលេខាធំពេលមិនអាចដាក់ក្នុងក្រឡា Google Sheet បានទេ។ សូមប្រើរូបតូចជាងនេះ។', true); return; } } }catch(e){ return; }
+  say('កំពុងរក្សាទុកហត្ថលេខាក្នុង Google Sheet…', false);
+  try{
+    if (!MCP) await scriptCall({op:'tsig', tab: TAB.teachers, teacher: name, data});
+    else {
+      const col = await getRows(`'${TAB.teachers}'!A2:A600`, true); const key = fuzzyKey(name);
+      const i = col.findIndex(r => fuzzyKey(cleanName((r || [])[0])) === key);
+      if (i < 0) throw new Error('រកមិនឃើញឈ្មោះគ្រូក្នុងផ្ទាំង «' + TAB.teachers + '»');
+      await MCP.callTool(SHEETSRV, 'update_values', {spreadsheetId: sheetId(), range: `'${TAB.teachers}'!D${i + 2}`, values: [[data]]}, {cache:false});
+    }
+    say('✓ បានរក្សាទុកហត្ថលេខារបស់ «' + name + '» ក្នុង Google Sheet (ជួរ D)', false);
+  }catch(e){ say(shErr(e), true); }
+}
 async function syncSheet(){
   if (syncing) return;
   if (!sheetId()){ setSync('តំណ Google Sheet មិនត្រឹមត្រូវ។ ពិនិត្យនៅផ្នែក «ការកំណត់»។', true); return; }
   syncing = true; setSync('កំពុងទាញពី Google Sheet…', false);
   try{
     const cls = await getRows(`'${TAB.classes}'!A2:A400`);
-    const [tea, stu] = await Promise.all([getRows(`'${TAB.teachers}'!A2:C600`), getRows(`'${TAB.students}'!A1:L5000`, true)]);
+    const [tea, stu] = await Promise.all([getRows(`'${TAB.teachers}'!A2:D600`), getRows(`'${TAB.students}'!A1:L5000`, true)]);
     const by = {}; let n = 0;
     // find columns by header name (sheet layouts differ); fall back to the old layout: B=name, C=sex, D=class
     const head = (stu[0] || []).map(x => zw(x).replace(/\s+/g, '').toLowerCase());
@@ -1173,6 +1209,8 @@ async function syncSheet(){
       (by[c] = by[c] || []).push({name, sex: normSex(zw(iS >= 0 ? r[iS] : ''))}); n++;
     });
     const teachers = tea.map(r => ({name: cleanName(r[0]), subject: cleanName(r[1]), phone: fixPhone(r[2])})).filter(t => t.name);
+    let sigN = 0; tea.forEach(r => { const nm = cleanName(r[0]), v = String(r[3] || '').trim(); if (nm && /^data:image\/(png|jpeg|jpg|gif|webp);base64,/.test(v)){ if (SIGS[fuzzyKey(nm)] !== v){ SIGS[fuzzyKey(nm)] = v; sigN++; } } });
+    if (sigN) sigSave();
     const list = sortClasses(cls.map(r => normCls(zw(r[0] || ''))).filter(Boolean));
     S.sheet = {classes: list.length ? list : sortClasses(Object.keys(by)), teachers, at: Date.now()};
     ['ប្រុស','ស្រី','ប','ស'].forEach(k => { if (!list.includes(k)) delete S.students[k]; }); // leftovers from an older wrong-column read
@@ -1274,9 +1312,9 @@ function shrinkImg(dataUrl, maxW){
 }
 
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
-const APPS_SCRIPT = "const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
+const APPS_SCRIPT = "const KEY = '1';  // ពាក្យសម្ងាត់ (App ផ្ញើ 1 ជានិច្ច)\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction tsigOp(r) {\n  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow(); if (last < 2) return {ok: false, error: 'ផ្ទាំងគ្មានទិន្នន័យ'};\n  const names = sh.getRange(2, 1, last - 1, 1).getValues().map(x => fz(String(x[0])));\n  const k = fz(String(r.teacher || '')); let i = names.indexOf(k);\n  if (i < 0) { const hit = names.map((n, j) => n && (n.indexOf(k) >= 0 || k.indexOf(n) >= 0) ? j : -1).filter(j => j >= 0); if (hit.length === 1) i = hit[0]; }\n  if (i < 0) return {ok: false, error: 'រកមិនឃើញឈ្មោះគ្រូ ' + r.teacher};\n  const d = String(r.data || ''); if (d.length > 49000) return {ok: false, error: 'រូបធំពេក'};\n  const cell = sh.getRange(i + 2, 4); if (d) cell.setValue(d); else cell.clearContent();\n  return {ok: true};\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    if (r.op === 'tsig') return reply(tsigOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-12-05 · ៥៦';
+const APP_VER = '2026-12-05 · ៥៧';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyPbO9GuUdWRPd0g7hmgwzjeam8jdx_ec63YXalGs3Gvs__LNUvWPS6GqH34ggvoNUy_Q/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1343,7 +1381,7 @@ async function scriptTest(){
 async function scriptCall(body){
   // plain-text POST = a "simple" CORS request; Apps Script answers JSON
   let res;
-  try{ res = await fetch(scriptUrl(), {method:'POST', body: JSON.stringify({...body, key: (S.s.scriptKey || '').trim()}), redirect:'follow'}); }
+  try{ res = await fetch(scriptUrl(), {method:'POST', body: JSON.stringify({...body, key: '1'}), redirect:'follow'}); }
   catch(e){ const er = new Error('network'); er.code = 'script_net'; throw er; }
   let j; try{ j = await res.json(); }catch(e){ const er = new Error('bad'); er.code = 'script_bad'; throw er; }
   if (!j.ok){ const er = new Error(j.error || 'error'); er.code = (j.error === 'kind' || j.error === 'Error: kind') ? 'script_old' : 'script_err'; throw er; }
@@ -1502,7 +1540,7 @@ ${field('ឆ្នាំសិក្សា', 'year', '២០២៦ - ២០២�
 <div class="field"><label for="agrDate">កាលបរិច្ឆេទកិច្ចព្រមព្រៀង (ចុចជ្រើសពីប្រតិទិន)</label><input id="agrDate" type="date" min="1900-01-01" max="2200-12-31" data-set="agrDate" value="${esc(isoOf(S.s.agrDate))}"><div class="help" id="agrDatePrev" aria-live="polite">${agrPrev()}</div></div>
 </div>
 <div class="card"><h2>ហត្ថលេខាគ្រូ</h2>
-<p class="help" style="margin-top:0">បន្ថែមរូបហត្ថលេខារបស់គ្រូ «<b>${esc(S.s.teacher || '—')}</b>» ដើម្បីបង្ហាញក្នុងកិច្ចព្រមព្រៀង (ត្រង់ «ហត្ថលេខា» និងចុងឯកសារ)។ ជ្រើសរូបពីម៉ាស៊ីន (រក្សាទុកក្នុងម៉ាស៊ីននេះ)។</p>
+<p class="help" style="margin-top:0">បន្ថែមរូបហត្ថលេខារបស់គ្រូ «<b>${esc(S.s.teacher || '—')}</b>» ដើម្បីបង្ហាញក្នុងកិច្ចព្រមព្រៀង (ត្រង់ «ហត្ថលេខា» និងចុងឯកសារ)។ ជ្រើសរូបពីម៉ាស៊ីន (រក្សាទុកក្នុង Google Sheet ផ្ទាំង «ឈ្មោះគ្រូ» ជួរ D)។</p>
 <div id="sigPrev" style="min-height:14mm;border:1px dashed var(--line,#ccc);padding:4px;text-align:center">${sigHtml(14) || '<span class="muted">មិនទាន់មានរូបហត្ថលេខា</span>'}</div>
 <div class="inline" style="margin-top:8px"><button type="button" class="btn pri" data-act="sigAdd">បន្ថែមរូបហត្ថលេខា</button><input type="file" id="sigFile" accept="image/*" hidden><button type="button" class="btn" data-act="sigDel">លុប</button></div>
 <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:8px"><input type="checkbox" id="showSig" ${S.s.showSig !== false ? 'checked' : ''}> បង្ហាញហត្ថលេខាគ្រូក្នុងកិច្ចព្រមព្រៀង</label>
@@ -1513,7 +1551,6 @@ ${field('ឆ្នាំសិក្សា', 'year', '២០២៦ - ២០២�
 <ol class="help" style="margin:0 0 8px 18px;padding:0;line-height:1.7"><li>បើក Google Sheet របស់អ្នក → <b>Extensions → Apps Script</b></li><li>លុបកូដចាស់ ហើយបិទភ្ជាប់កូដខាងក្រោម រួចចុច Save</li><li>ចុច <b>Deploy → New deployment → Web app</b> → Execute as: <b>Me</b> · Who has access: <b>Anyone</b> → Deploy (អនុញ្ញាតសិទ្ធិ)</li><li>ចម្លងតំណ Web app (…/exec) មកបិទភ្ជាប់ខាងក្រោម</li></ol>
 <div class="field"><label for="scriptUrl">តំណ Apps Script (Web app URL)</label><input id="scriptUrl" type="url" data-set="scriptUrl" value="${esc(scriptUrl())}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div>
 <div class="help" style="margin:-4px 0 10px">${scriptUrl() ? '✓ បានភ្ជាប់ដោយស្វ័យប្រវត្តិ (ជាប់ក្នុង App គ្រប់ម៉ាស៊ីន)' : '⚠ មិនទាន់មានតំណ'} · កំណែ App៖ ${APP_VER}</div>
-<div class="field"><label for="scriptKey">ពាក្យសម្ងាត់ Apps Script (បើ Script ចាស់មាន KEY — បើគ្មាន ទុកទទេ)</label><input id="scriptKey" type="text" data-set="scriptKey" value="${esc(S.s.scriptKey || '')}" autocomplete="off"></div>
 <div class="inline" style="margin:0 0 10px"><button type="button" class="btn" data-act="scriptTest">ពិនិត្យការភ្ជាប់ Apps Script</button><button type="button" class="btn" data-act="scriptReset">ប្រើតំណដើមរបស់ App</button></div><div class="muted" id="scriptTestMsg" aria-live="polite" style="margin:-4px 0 10px"></div>
 <details><summary style="cursor:pointer;font-weight:600">កូដ Apps Script (ចុចបើក)</summary><textarea id="scriptCode" readonly rows="10" style="width:100%;font-family:monospace;font-size:12px;margin-top:8px">${esc(APPS_SCRIPT)}</textarea><div class="inline" style="margin-top:6px"><button type="button" class="btn sm" data-act="copyScript">ចម្លងកូដ</button></div></details>
 <p class="help" style="margin-bottom:0">សុវត្ថិភាព៖ អ្នកណាមានតំណនេះអាចអាន/សរសេរផ្ទាំងកិច្ចព្រមព្រៀងបាន។ តំណ Sheet ក្នុង App អានបានតែ Sheet ដែលចែករំលែកជា «Anyone with link: Viewer» ដដែល។</p></div>
@@ -1798,11 +1835,11 @@ document.addEventListener('change', e => {
   if (t.id === 'asigFile'){ const f = t.files && t.files[0]; asigFile(f); t.value = ''; return; }
   if (t.id === 'tsigFile'){ const f = t.files && t.files[0]; if (!f || !tsigTarget) return; const rd = new FileReader(), who = tsigTarget;
     rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ const m = $('#tmsg'); if (m) m.textContent = 'មិនអាចបើករូបនេះបានទេ។'; return; }
-      SIGS[fuzzyKey(who)] = small; sigSave(); renderTeachers(); const m = $('#tmsg'); if (m) m.textContent = '✓ បានបន្ថែមហត្ថលេខារបស់ «' + who + '»'; };
+      SIGS[fuzzyKey(who)] = small; sigSave(); renderTeachers(); tsigPush(who); const m = $('#tmsg'); if (m) m.textContent = '✓ បានបន្ថែមហត្ថលេខារបស់ «' + who + '»'; };
     rd.readAsDataURL(f); t.value = ''; return; }
   if (t.id === 'sigFile'){ const f = t.files && t.files[0]; if (!f) return; const rd = new FileReader();
     rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ shMsgSig('មិនអាចបើករូបនេះបានទេ។', true); return; }
-      SIGS[fuzzyKey(S.s.teacher)] = small; sigSave(); renderSettings(); shMsgSig('✓ បានបន្ថែមហត្ថលេខារបស់ «' + S.s.teacher + '»', false); };
+      SIGS[fuzzyKey(S.s.teacher)] = small; sigSave(); renderSettings(); tsigPush(S.s.teacher); shMsgSig('✓ បានបន្ថែមហត្ថលេខារបស់ «' + S.s.teacher + '»', false); };
     rd.readAsDataURL(f); t.value = ''; return; }
   if (t.id === 'showSig'){ S.s.showSig = t.checked; save(); return; }
   if (t.id === 'autoSheet'){ S.ui.autoSheet = t.checked; save(); if (t.checked) shMsg('បើករក្សាទុកស្វ័យប្រវត្តិ (៥ វិនាទីក្រោយកែចុងក្រោយ)។', false); return; }
@@ -1886,13 +1923,13 @@ document.addEventListener('click', async e => {
   else if (a === 'sync') syncSheet();
   else if (a === 'copyScript'){ const ta = $('#scriptCode'); try{ navigator.clipboard.writeText(APPS_SCRIPT).then(() => { b.textContent = 'បានចម្លង ✓'; }); }catch(e){ ta.select(); document.execCommand('copy'); b.textContent = 'បានចម្លង ✓'; } }
   else if (a === 'tsigAdd'){ tsigTarget = b.dataset.n; $('#tsigFile').click(); }
-  else if (a === 'tsigDel'){ delete SIGS[fuzzyKey(b.dataset.n)]; sigSave(); renderTeachers(); }
+  else if (a === 'tsigDel'){ delete SIGS[fuzzyKey(b.dataset.n)]; sigSave(); renderTeachers(); tsigPush(b.dataset.n); }
   else if (a === 'scriptReset'){ S.s.scriptUrl = ''; save(); RENDER.settings(); }
   else if (a === 'scriptTest'){ scriptTest(); }
   else if (a === 'asigAdd'){ asigTarget = b.dataset.slot; $('#asigFile').click(); }
   else if (a === 'asigDel'){ delete ASIG[b.dataset.slot]; asigSaveLocal(); renderAgree(); asigPush(); }
   else if (a === 'sigAdd'){ if (!S.s.teacher){ shMsgSig('សូមជ្រើសឈ្មោះគ្រូជាមុន។', true); return; } $('#sigFile').click(); }
-  else if (a === 'sigDel'){ delete SIGS[fuzzyKey(S.s.teacher)]; sigSave(); renderSettings(); }
+  else if (a === 'sigDel'){ { const who = S.s.teacher; delete SIGS[fuzzyKey(who)]; sigSave(); renderSettings(); tsigPush(who); } }
   else if (a === 'shSave') sheetSave(curKind());
   else if (a === 'shLoad') sheetLoad(curKind());
   else if (a === 'agKind'){ S.ui.agKind = b.dataset.v; save(); renderAgree(); }

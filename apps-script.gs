@@ -1,4 +1,4 @@
-const KEY = '';  // ទុកទទេ = មិនប្រើពាក្យសម្ងាត់
+const KEY = '1';  // ពាក្យសម្ងាត់ (App ផ្ញើ 1 ជានិច្ច)
 const TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
 const HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];
 const norm = s => String(s).replace(/\s+/g, '');
@@ -7,6 +7,18 @@ function reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function fetchBlob(url) {
   const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});
   return res.getResponseCode() === 200 ? res.getBlob() : null;
+}
+function tsigOp(r) {
+  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const last = sh.getLastRow(); if (last < 2) return {ok: false, error: 'ផ្ទាំងគ្មានទិន្នន័យ'};
+  const names = sh.getRange(2, 1, last - 1, 1).getValues().map(x => fz(String(x[0])));
+  const k = fz(String(r.teacher || '')); let i = names.indexOf(k);
+  if (i < 0) { const hit = names.map((n, j) => n && (n.indexOf(k) >= 0 || k.indexOf(n) >= 0) ? j : -1).filter(j => j >= 0); if (hit.length === 1) i = hit[0]; }
+  if (i < 0) return {ok: false, error: 'រកមិនឃើញឈ្មោះគ្រូ ' + r.teacher};
+  const d = String(r.data || ''); if (d.length > 49000) return {ok: false, error: 'រូបធំពេក'};
+  const cell = sh.getRange(i + 2, 4); if (d) cell.setValue(d); else cell.clearContent();
+  return {ok: true};
 }
 function findTab(ss, name) {
   let sh = ss.getSheetByName(name); if (sh) return sh;
@@ -55,6 +67,7 @@ function doPost(e) {
     if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');
     if (r.op === 'sig') return reply(sigOp(r));
     if (r.op === 'sigs') return reply(sigsOp(r));
+    if (r.op === 'tsig') return reply(tsigOp(r));
     const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');
     const ss = SpreadsheetApp.getActive();
     let sh = ss.getSheetByName(name);
