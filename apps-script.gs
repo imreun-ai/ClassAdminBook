@@ -8,6 +8,16 @@ function fetchBlob(url) {
   const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});
   return res.getResponseCode() === 200 ? res.getBlob() : null;
 }
+function tsaveOp(r) {
+  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');
+  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
+  const last = sh.getLastRow(), keep = {};
+  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(x => { const k = fz(String(x[0])); if (k && String(x[3] || '').indexOf('data:image') === 0) keep[k] = String(x[3]); });
+  const rows = (r.rows || []).map(x => [String(x[0] || ''), String(x[1] || ''), String(x[2] || ''), (x[3] && String(x[3]).length <= 49000) ? String(x[3]) : (keep[fz(String(x[0] || ''))] || '')]);
+  if (last >= 2) sh.getRange(2, 1, last - 1, 4).clearContent();
+  if (rows.length) { sh.getRange(2, 3, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 4).setValues(rows); }
+  return {ok: true, n: rows.length};
+}
 function tsigOp(r) {
   const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');
   if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};
@@ -68,6 +78,7 @@ function doPost(e) {
     if (r.op === 'sig') return reply(sigOp(r));
     if (r.op === 'sigs') return reply(sigsOp(r));
     if (r.op === 'tsig') return reply(tsigOp(r));
+    if (r.op === 'tsave') return reply(tsaveOp(r));
     const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');
     const ss = SpreadsheetApp.getActive();
     let sh = ss.getSheetByName(name);
