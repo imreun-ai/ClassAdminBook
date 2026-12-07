@@ -1271,7 +1271,7 @@ async function asigPull(){
 /* ---------- school stamp (ត្រាសាលា): upload once, synced via the Google Sheet, draggable ---------- */
 const STAMP_KEY = 'sovphov-stamp-v1', STAMP_NAME = '★ត្រាសាលា';
 let STAMP = ''; try{ STAMP = localStorage.getItem(STAMP_KEY) || ''; }catch(e){}
-let stampPulled = false;
+let stampPulled = false, stampTimer = 0;
 const stampMm = () => Math.min(60, Math.max(10, parseFloat(S.s.stampMm) || 30));
 function stampSaveLocal(){ try{ localStorage.setItem(STAMP_KEY, STAMP); }catch(e){} }
 function stampHtml(id){
@@ -1283,6 +1283,7 @@ function stampSet(v){
   const mm = Math.min(60, Math.max(10, Math.round(parseFloat(v) || 30)));
   S.s.stampMm = mm; save();
   document.querySelectorAll('#pv img[data-sgk$=".st"]').forEach(im => { const o = sgOff(im.dataset.sgk), by = -mm / 2 - 4; im.dataset.by = by.toFixed(2); im.style.width = im.style.height = mm + 'mm'; im.style.top = (by + o[1]).toFixed(2) + 'mm'; });
+  clearTimeout(stampTimer); stampTimer = setTimeout(() => { if (STAMP) stampPush(); }, 2500);
   ['stampMm', 'stampRg'].forEach(i => { const el = document.getElementById(i); if (el && el.value != mm && document.activeElement !== el) el.value = mm; });
 }
 document.addEventListener('wheel', e => {
@@ -1293,7 +1294,7 @@ function stampMsg(t, err){ const el = document.getElementById('stampMsg'); if (e
 async function stampRow(){ return MCP ? await shFindRow('subject', STAMP_NAME) : null; }
 async function stampPush(){
   if (!shCan()){ stampMsg('រក្សាទុកក្នុងម៉ាស៊ីននេះ (មិនទាន់ភ្ជាប់ Google Sheet)។', false); return; }
-  const json = JSON.stringify({stamp: STAMP});
+  const json = JSON.stringify({stamp: STAMP, mm: stampMm(), show: S.s.showStamp !== false});
   if (json.length > AGCHUNK * AGCOLS){ stampMsg('ត្រាធំពេក មិនអាចរក្សាទុកក្នុង Sheet។ សូមប្រើរូបតូចជាងនេះ។', true); return; }
   stampMsg('កំពុងរក្សាទុកត្រាក្នុង Google Sheet…', false);
   try{
@@ -1304,14 +1305,19 @@ async function stampPush(){
     stampMsg('✓ បានរក្សាទុកត្រាក្នុង Google Sheet — ម៉ាស៊ីនណាក៏ឃើញ', false);
   }catch(e){ stampMsg(shErr(e), true); }
 }
-async function stampPull(){
-  if (stampPulled || !shCan()) return; stampPulled = true;
+async function stampPull(force){
+  if ((stampPulled && !force) || !shCan()) return; stampPulled = true;
   try{
     let json = '';
-    if (!MCP){ const j = await scriptCall({op:'load', kind:'subject', tab: AGTAB.subject, teacher: STAMP_NAME}); if (!j.found) return; json = j.data || ''; }
-    else { const {rows, idx} = await shFindRow('subject', STAMP_NAME); if (idx < 0) return; json = rows[idx].slice(3, 3 + AGCOLS).join(''); }
+    if (!MCP){ const j = await scriptCall({op:'load', kind:'subject', tab: AGTAB.subject, teacher: STAMP_NAME}); if (!j.found){ if (STAMP) stampPush(); return; } json = j.data || ''; }
+    else { const {rows, idx} = await shFindRow('subject', STAMP_NAME); if (idx < 0){ if (STAMP) stampPush(); return; } json = rows[idx].slice(3, 3 + AGCOLS).join(''); }
     const d = JSON.parse(json || '{}');
-    if (typeof d.stamp === 'string' && d.stamp.startsWith('data:image') && d.stamp !== STAMP){ STAMP = d.stamp; stampSaveLocal(); if (S.ui.tab === 'agree') renderAgree(); }
+    let ch = false;
+    if (typeof d.stamp === 'string' && (d.stamp === '' || d.stamp.startsWith('data:image')) && d.stamp !== STAMP){ STAMP = d.stamp; stampSaveLocal(); ch = true; }
+    if (d.mm && Math.round(d.mm) !== stampMm()){ S.s.stampMm = Math.round(d.mm); save(); ch = true; }
+    if (typeof d.show === 'boolean' && d.show !== (S.s.showStamp !== false)){ S.s.showStamp = d.show; save(); ch = true; }
+    if (ch && S.ui.tab === 'agree') renderAgree();
+    if (force) stampMsg('✓ ទាញត្រាពី Google Sheet រួចរាល់', false);
   }catch(e){ stampPulled = false; }
 }
 async function stampFile(file){
@@ -1324,7 +1330,7 @@ async function stampFile(file){
   rd.readAsDataURL(file);
 }
 function stampCard(){
-  return `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0"><input type="checkbox" id="showDep" ${S.s.showDep === false ? '' : 'checked'}> បង្ហាញហត្ថលេខា និងឈ្មោះ នាយករងបច្ចេកទេស</label><div class="field"><label>ត្រាសាលា (បញ្ចូលតែម្តង ម៉ាស៊ីនណាក៏ឃើញ · អូសក្នុងការមើលជាមុន · រមូរកណ្តុរលើត្រាដើម្បីពង្រីក/បង្រួម)</label><div class="inline" style="align-items:center;flex-wrap:wrap"><span style="display:inline-block;min-width:44px;min-height:34px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${STAMP ? `<img src="${STAMP}" alt="" style="height:32px;max-width:60px;object-fit:contain">` : '<small class="muted">—</small>'}</span><button type="button" class="btn sm" data-act="stampAdd">${STAMP ? 'ប្តូរ' : 'បន្ថែម'}</button>${STAMP ? '<button type="button" class="btn sm" data-act="stampDel">លុប</button>' : ''}<label style="display:inline-flex;gap:4px;align-items:center">ទំហំ <input type="range" id="stampRg" min="10" max="60" value="${stampMm()}" style="width:110px"> <input type="number" id="stampMm" min="10" max="60" value="${stampMm()}" style="width:64px"> មម</label><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="showStamp" ${S.s.showStamp === false ? '' : 'checked'}>បង្ហាញត្រា</label><input type="file" id="stampFile" accept="image/*" hidden></div><div class="muted" id="stampMsg" aria-live="polite" style="margin-top:4px">ត្រាដាក់នៅក្បែរហត្ថលេខានាយករងបច្ចេកទេស/នាយក ក្នុងកិច្ចព្រមព្រៀងទាំង ៣។</div></div>`;
+  return `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0"><input type="checkbox" id="showDep" ${S.s.showDep === false ? '' : 'checked'}> បង្ហាញហត្ថលេខា និងឈ្មោះ នាយករងបច្ចេកទេស</label><div class="field"><label>ត្រាសាលា (បញ្ចូលតែម្តង ម៉ាស៊ីនណាក៏ឃើញ · អូសក្នុងការមើលជាមុន · រមូរកណ្តុរលើត្រាដើម្បីពង្រីក/បង្រួម)</label><div class="inline" style="align-items:center;flex-wrap:wrap"><span style="display:inline-block;min-width:44px;min-height:34px;border:1px dashed var(--line,#ccc);padding:2px;text-align:center">${STAMP ? `<img src="${STAMP}" alt="" style="height:32px;max-width:60px;object-fit:contain">` : '<small class="muted">—</small>'}</span><button type="button" class="btn sm" data-act="stampAdd">${STAMP ? 'ប្តូរ' : 'បន្ថែម'}</button>${STAMP ? '<button type="button" class="btn sm" data-act="stampDel">លុប</button><button type="button" class="btn sm" data-act="stampPush">រក្សាទុកទៅ Sheet</button>' : ''}<button type="button" class="btn sm" data-act="stampPull">ទាញពី Sheet</button><label style="display:inline-flex;gap:4px;align-items:center">ទំហំ <input type="range" id="stampRg" min="10" max="60" value="${stampMm()}" style="width:110px"> <input type="number" id="stampMm" min="10" max="60" value="${stampMm()}" style="width:64px"> មម</label><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="showStamp" ${S.s.showStamp === false ? '' : 'checked'}>បង្ហាញត្រា</label><input type="file" id="stampFile" accept="image/*" hidden></div><div class="muted" id="stampMsg" aria-live="polite" style="margin-top:4px">ត្រាដាក់នៅក្បែរហត្ថលេខានាយករងបច្ចេកទេស/នាយក ក្នុងកិច្ចព្រមព្រៀងទាំង ៣។</div></div>`;
 }
 let asigTarget = '';
 async function asigFile(file){
@@ -1353,7 +1359,7 @@ function shrinkImg(dataUrl, maxW){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '1';  // ពាក្យសម្ងាត់ (App ផ្ញើ 1 ជានិច្ច)\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction tsaveOp(r) {\n  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow(), keep = {};\n  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(x => { const k = fz(String(x[0])); if (k && String(x[3] || '').indexOf('data:image') === 0) keep[k] = String(x[3]); });\n  const rows = (r.rows || []).map(x => [String(x[0] || ''), String(x[1] || ''), String(x[2] || ''), (x[3] && String(x[3]).length <= 49000) ? String(x[3]) : (keep[fz(String(x[0] || ''))] || '')]);\n  if (last >= 2) sh.getRange(2, 1, last - 1, 4).clearContent();\n  if (rows.length) { sh.getRange(2, 3, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 4).setValues(rows); }\n  return {ok: true, n: rows.length};\n}\nfunction tsigOp(r) {\n  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow(); if (last < 2) return {ok: false, error: 'ផ្ទាំងគ្មានទិន្នន័យ'};\n  const names = sh.getRange(2, 1, last - 1, 1).getValues().map(x => fz(String(x[0])));\n  const k = fz(String(r.teacher || '')); let i = names.indexOf(k);\n  if (i < 0) { const hit = names.map((n, j) => n && (n.indexOf(k) >= 0 || k.indexOf(n) >= 0) ? j : -1).filter(j => j >= 0); if (hit.length === 1) i = hit[0]; }\n  if (i < 0) return {ok: false, error: 'រកមិនឃើញឈ្មោះគ្រូ ' + r.teacher};\n  const d = String(r.data || ''); if (d.length > 49000) return {ok: false, error: 'រូបធំពេក'};\n  const cell = sh.getRange(i + 2, 4); if (d) cell.setValue(d); else cell.clearContent();\n  return {ok: true};\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    if (r.op === 'tsig') return reply(tsigOp(r));\n    if (r.op === 'tsave') return reply(tsaveOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-12-07 · ៧៤';
+const APP_VER = '2026-12-07 · ៧៥';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzuBu1zUE68Ss1jAtY4awZ362a8irkIXhraHsvyEhDgB2PbC9Rttzrvg66VIihTJZnflA/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1925,7 +1931,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'xlFile'){ const f = t.files && t.files[0]; if (f) xlImport(f, xlTarget); t.value = ''; return; }
   if (t.id === 'stampFile'){ const f = t.files && t.files[0]; if (f) stampFile(f); t.value = ''; return; }
-  if (t.id === 'showStamp'){ S.s.showStamp = t.checked; save(); updatePreview(); return; }
+  if (t.id === 'showStamp'){ S.s.showStamp = t.checked; save(); updatePreview(); clearTimeout(stampTimer); stampTimer = setTimeout(() => { if (STAMP) stampPush(); }, 1500); return; }
   if (t.id === 'asigFile'){ const f = t.files && t.files[0]; asigFile(f); t.value = ''; return; }
   if (t.id === 'tsigFile'){ const f = t.files && t.files[0]; if (!f || !tsigTarget) return; const rd = new FileReader(), who = tsigTarget;
     rd.onload = async () => { const small = await shrinkImg(String(rd.result), 360); if (!small){ const m = $('#tmsg'); if (m) m.textContent = 'មិនអាចបើករូបនេះបានទេ។'; return; }
@@ -2025,6 +2031,8 @@ document.addEventListener('click', async e => {
   else if (a === 'scriptReset'){ S.s.scriptUrl = ''; save(); RENDER.settings(); }
   else if (a === 'scriptTest'){ scriptTest(); }
   else if (a === 'stampAdd'){ $('#stampFile').click(); }
+  else if (a === 'stampPush'){ stampPush(); }
+  else if (a === 'stampPull'){ stampPull(true); }
   else if (a === 'stampDel'){ STAMP = ''; stampSaveLocal(); renderAgree(); stampPush(); }
   else if (a === 'asigAdd'){ asigTarget = b.dataset.slot; $('#asigFile').click(); }
   else if (a === 'asigDel'){ delete ASIG[b.dataset.slot]; asigSaveLocal(); renderAgree(); asigPush(); }
