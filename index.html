@@ -596,14 +596,14 @@ function agPaginate(blocks){
 const AG_COVER = {subject:'កិច្ចព្រមព្រៀងការងារគ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀងការងារគ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀងការងារបុគ្គលិកទីចាត់ការ', head:'កិច្ចព្រមព្រៀងការងារប្រធានក្រុមបច្ចេកទេស', dir:'កិច្ចព្រមព្រៀងការងារនាយករង', dr:'កិច្ចព្រមព្រៀងការងារនាយកសាលា'};
 const AG_COVOPT = {
   homeroom: {noSub:1, cls:'ថ្នាក់ទី ' + '' },
-  staff: {noSub:1, noCls:1},
+  staff: {noSub:1, cls:'', nameLbl:'ឈ្មោះ'},
   head: {noCls:1},
-  dir: {noSub:1, noCls:1, nameLbl:'ឈ្មោះនាយករង'},
-  dr: {noSub:1, noCls:1, nameLbl:'ឈ្មោះនាយក'}
+  dir: {noSub:1, noCls:1, nameLbl:'ឈ្មោះ'},
+  dr: {noSub:1, noCls:1, nameLbl:'ឈ្មោះ'}
 };
 function agdoc(){
   const r = agdoc0();
-  if (r && r.pages && !r.cv){ const k = S.ui.agKind || 'subject'; r.pages = [coverHTML(AG_COVER[k] || AG_COVER.subject, null, k === 'homeroom' ? {noSub:1, cls:'ថ្នាក់ទី ' + (homeroomCls().join(',') || '')} : AG_COVOPT[k])].concat(r.pages); r.cv = 1; }
+  if (r && r.pages && !r.cv){ const k = S.ui.agKind || 'subject'; r.pages = [coverHTML(AG_COVER[k] || AG_COVER.subject, null, k === 'homeroom' ? {noSub:1, nameLbl:'ឈ្មោះគ្រូបន្ទុកថ្នាក់', cls:'ថ្នាក់ទី ' + (homeroomCls().join(',') || '')} : k === 'staff' ? {noSub:1, nameLbl:'ឈ្មោះ', cls: S.s.staffRole ? 'តួនាទី៖ ' + S.s.staffRole : '', noCls: !S.s.staffRole} : AG_COVOPT[k])].concat(r.pages); r.cv = 1; }
   return r;
 }
 function agdoc0(){
@@ -853,7 +853,7 @@ function agStaff(){
 <hr>
 ${kv('ឈ្មោះសាលារៀន', ed('school', S.s.school))}${kv('ភូមិ', ed('village', 'កណ្តៀង'))}${kv('ឃុំ/សង្កាត់', ed('commune', 'កណ្តៀង'))}${kv('ក្រុង/ស្រុក', ed('district', 'កណ្តៀង'))}${kv('រាជធានី/ខេត្ត', ed('province', 'ពោធិ៍សាត់'))}
 <hr>
-${kv('ឈ្មោះបុគ្គលិកទីចាត់ការ', '<b class="pu">' + ed('o.name', S.s.teacher) + '</b>')}
+${kv('ឈ្មោះ', '<b class="pu">' + ed('o.name', S.s.teacher) + '</b>')}${kv('តួនាទី', ed('o.rolename', S.s.staffRole || ''))}
 ${kv('ឋានៈមន្រ្តីរាជការ', ed('o.rank', ''))}${kv('ឋានៈវិជ្ជាជីវៈ', ed('o.prof', ''))}${kv('ហត្ថលេខា', ed('o.sign0', '') + sigHtml(10, 'o.sgp.a', 1))}
 <div style="margin:4mm 0 1mm" class="gr"><b>ធ្វើកិច្ចព្រមព្រៀងលទ្ធផលការងារ និងការអភិវឌ្ឍវិជ្ជាជីវៈប្រចាំឆ្នាំជាមួយ៖</b></div>
 <div class="pu" style="margin:3mm 0 .5mm"><b>${ed('o.r1', 'នាយក ឬនាយករងសាលារៀន')}</b></div>
@@ -1182,6 +1182,11 @@ const TABS = [['settings','១. ការកំណត់'],['students','២. ប
 function renderTabs(){
   $('#tabs').innerHTML = TABS.map(([id,l]) => `<button class="tab" role="tab" data-act="tab" data-tab="${id}" aria-selected="${S.ui.tab===id}">${l}</button>`).join('');
 }
+const STAFF_ROLES = ['គណនេយ្យ','បេឡា','លេខាធិការ','បណ្ណារក្ស','ICT','យុវជន'];
+const staffRoleList = () => { const x = (S.s.staffRoles || '').split('|').filter(Boolean); return STAFF_ROLES.concat(x.filter(r => !STAFF_ROLES.includes(r))); };
+function staffRoleField(){
+  return `<div class="field"><label for="f-staffRole">តួនាទីបុគ្គលិកទីចាត់ការ (ជ្រើស ឬវាយថ្មី · ប្រើលើក្រប និងកិច្ចព្រមព្រៀង)</label><input type="text" id="f-staffRole" data-set="staffRole" list="staffRoleDl" value="${esc(S.s.staffRole || '')}" placeholder="គណនេយ្យ, បេឡា, លេខាធិការ…" autocomplete="off"><datalist id="staffRoleDl">${staffRoleList().map(r => `<option value="${esc(r)}">`).join('')}</datalist></div>`;
+}
 function field(label, key, ph){
   return `<div class="field"><label for="f-${key}">${label}</label><input type="text" id="f-${key}" data-set="${key}" value="${esc(S.s[key])}" placeholder="${esc(ph||'')}"></div>`;
 }
@@ -1241,7 +1246,7 @@ async function getRows(range, keep, sid){
 
 
 /* ---------- per-teacher Settings saved in the Google Sheet (one pseudo row per teacher) ---------- */
-const SETS_KEYS = ['subject', 'phone', 'classes', 'homeroom', 'homeroomList', 'monthFrom', 'monthTo', 'agrDate', 'place', 'province', 'hrSubj', 'showSig', 'showDep', 'plan'];
+const SETS_KEYS = ['subject', 'phone', 'classes', 'homeroom', 'homeroomList', 'monthFrom', 'monthTo', 'agrDate', 'place', 'province', 'hrSubj', 'showSig', 'showDep', 'plan', 'staffRole', 'staffRoles'];
 const setsName = t => '⚙ ' + (t || '');
 let setsFor = '', setsLast = '', setsTimer = 0, setsBusy = false;
 const setsSnap = () => { const o = {}; SETS_KEYS.forEach(k => { if (S.s[k] !== undefined) o[k] = S.s[k]; }); return JSON.stringify(o); };
@@ -1534,7 +1539,7 @@ function shrinkImg(dataUrl, maxW){
 /* ---------- save / load agreement edits in the connected Google Sheet (by teacher name) ---------- */
 const APPS_SCRIPT = "const KEY = '1';  // ពាក្យសម្ងាត់ (App ផ្ញើ 1 ជានិច្ច)\nconst TABS = {subject: 'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom: 'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff: 'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};\nconst HEAD = ['ឈ្មោះគ្រូ', 'មុខវិជ្ជា / ថ្នាក់', 'ធ្វើបច្ចុប្បន្នភាព', 'ទិន្នន័យ (JSON) ១', 'ទិន្នន័យ (JSON) ២', 'ទិន្នន័យ (JSON) ៣', 'ទិន្នន័យ (JSON) ៤'];\nconst norm = s => String(s).replace(/\\s+/g, '');\nconst fz = s => String(s).replace(/[\\s\\u200b\\u200c\\u200d៉៊ុូឹឺ]+/g, '');\nfunction reply(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction fetchBlob(url) {\n  const res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}, muteHttpExceptions: true});\n  return res.getResponseCode() === 200 ? res.getBlob() : null;\n}\nfunction tsaveOp(r) {\n  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow(), keep = {};\n  if (last >= 2) sh.getRange(2, 1, last - 1, 4).getValues().forEach(x => { const k = fz(String(x[0])); if (k && String(x[3] || '').indexOf('data:image') === 0) keep[k] = String(x[3]); });\n  const rows = (r.rows || []).map(x => [String(x[0] || ''), String(x[1] || ''), String(x[2] || ''), (x[3] && String(x[3]).length <= 49000) ? String(x[3]) : (keep[fz(String(x[0] || ''))] || '')]);\n  if (last >= 2) sh.getRange(2, 1, last - 1, 4).clearContent();\n  if (rows.length) { sh.getRange(2, 3, rows.length, 1).setNumberFormat('@'); sh.getRange(2, 1, rows.length, 4).setValues(rows); }\n  return {ok: true, n: rows.length};\n}\nfunction tsigOp(r) {\n  const ss = SpreadsheetApp.getActive(), sh = findTab(ss, r.tab || 'ឈ្មោះគ្រូ');\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab};\n  const last = sh.getLastRow(); if (last < 2) return {ok: false, error: 'ផ្ទាំងគ្មានទិន្នន័យ'};\n  const names = sh.getRange(2, 1, last - 1, 1).getValues().map(x => fz(String(x[0])));\n  const k = fz(String(r.teacher || '')); let i = names.indexOf(k);\n  if (i < 0) { const hit = names.map((n, j) => n && (n.indexOf(k) >= 0 || k.indexOf(n) >= 0) ? j : -1).filter(j => j >= 0); if (hit.length === 1) i = hit[0]; }\n  if (i < 0) return {ok: false, error: 'រកមិនឃើញឈ្មោះគ្រូ ' + r.teacher};\n  const d = String(r.data || ''); if (d.length > 49000) return {ok: false, error: 'រូបធំពេក'};\n  const cell = sh.getRange(i + 2, 4); if (d) cell.setValue(d); else cell.clearContent();\n  return {ok: true};\n}\nfunction findTab(ss, name) {\n  let sh = ss.getSheetByName(name); if (sh) return sh;\n  const all = ss.getSheets(), k = fz(name).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '');\n  const hit = all.filter(s => fz(s.getName()).replace(/[.\\u17d0\\u17cc\\u17cb]/g, '') === k);\n  return hit.length ? hit[0] : null;\n}\nfunction sigOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow();\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  let i = names.findIndex(n => norm(n) === norm(r.teacher));\n  if (i < 0) { const c = []; names.forEach((n, k) => { if (n && fz(n) === fz(r.teacher)) c.push(k); }); if (c.length === 1) i = c[0]; }\n  if (i < 0) return {ok: true, found: false};\n  const row = i + 1; const blob = rowBlob(sh, row, null);\n  if (!blob) return {ok: true, found: true, image: false};\n  return {ok: true, found: true, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())};\n}\nfunction rowBlob(sh, row, imgs) {\n  let blob = null;\n  try { const v = sh.getRange(row, 2).getValue(); if (v && typeof v.getContentUrl === 'function') blob = fetchBlob(v.getContentUrl()); } catch (err) {}\n  if (!blob) { try { (imgs || sh.getImages()).forEach(im => { const a = im.getAnchorCell(); if (!blob && a.getRow() === row && a.getColumn() === 2) { const u = im.getUrl(); if (u) blob = fetchBlob(u); } }); } catch (err) {} }\n  return blob;\n}\nfunction sigsOp(r) {\n  const ss = SpreadsheetApp.openById(r.sheetId), sh = findTab(ss, r.tab);\n  if (!sh) return {ok: false, error: 'មិនឃើញផ្ទាំង ' + r.tab + ' ក្នុង Sheet «' + ss.getName() + '» (មានផ្ទាំង៖ ' + ss.getSheets().map(s => s.getName()).join(' | ') + ')'};\n  const last = sh.getLastRow(); if (last < 1) return {ok: true, list: []};\n  const names = sh.getRange(1, 1, last, 1).getValues().map(x => String(x[0]));\n  const imgs = (function () { try { return sh.getImages(); } catch (err) { return []; } })();\n  const want = r.names || null, list = [], t0 = Date.now();\n  for (let k = 0; k < names.length; k++) {\n    const n = names[k]; if (!n.trim()) continue;\n    if (want && !want.some(w => fz(w) === fz(n))) continue;\n    if (Date.now() - t0 > 270000) { list.push({name: n, image: false, partial: true}); break; }\n    const blob = rowBlob(sh, k + 1, imgs);\n    list.push(blob ? {name: n, image: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes())} : {name: n, image: false});\n  }\n  return {ok: true, list: list};\n}\nfunction doPost(e) {\n  let out;\n  try {\n    const r = JSON.parse(e.postData.contents);\n    if (KEY && r.key !== KEY) throw new Error('ពាក្យសម្ងាត់មិនត្រូវ');\n    if (r.op === 'sig') return reply(sigOp(r));\n    if (r.op === 'sigs') return reply(sigsOp(r));\n    if (r.op === 'tsig') return reply(tsigOp(r));\n    if (r.op === 'tsave') return reply(tsaveOp(r));\n    const name = TABS[r.kind] || (String(r.tab || '').indexOf('កិច្ចព្រមព្រៀង ') === 0 ? String(r.tab) : ''); if (!name) throw new Error('kind');\n    const ss = SpreadsheetApp.getActive();\n    let sh = ss.getSheetByName(name);\n    if (!sh) { sh = ss.insertSheet(name); sh.getRange(1, 1, 1, 7).setValues([HEAD]); sh.setFrozenRows(1); }\n    const last = Math.max(sh.getLastRow(), 1);\n    const names = last > 1 ? sh.getRange(2, 1, last - 1, 1).getValues().map(x => norm(x[0])) : [];\n    const idx = names.indexOf(norm(r.teacher));\n    if (r.op === 'save') {\n      const ch = []; for (let i = 0; i < 4; i++) ch.push(String(r.data).slice(i * 40000, (i + 1) * 40000));\n      const row = idx >= 0 ? idx + 2 : last + 1;\n      sh.getRange(row, 1, 1, 7).setValues([[r.teacher, r.desc || '', Utilities.formatDate(new Date(), 'Asia/Phnom_Penh', 'dd/MM/yyyy HH:mm'), ch[0], ch[1], ch[2], ch[3]]]);\n      out = {ok: true, row: row};\n    } else if (r.op === 'load') {\n      if (idx < 0) out = {ok: true, found: false};\n      else { const v = sh.getRange(idx + 2, 1, 1, 7).getValues()[0]; out = {ok: true, found: true, at: String(v[2]), data: v.slice(3).join('')}; }\n    } else throw new Error('op');\n  } catch (err) { out = {ok: false, error: String(err.message || err)}; }\n  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);\n}\n\n// ដំណើរការមួយដង (Run) ក្នុង Editor ដើម្បីផ្តល់សិទ្ធិ មុនពេល Deploy\nfunction authorize() {\n  SpreadsheetApp.getActive().getName();\n  UrlFetchApp.fetch('https://www.google.com', {muteHttpExceptions: true});\n  ScriptApp.getOAuthToken();\n  Logger.log('OK — សិទ្ធិរួចរាល់ អាច Deploy បាន');\n}\nfunction doGet() { return ContentService.createTextOutput('OK'); }\n";
 /* ជាប់រហូត៖ ដាក់តំណ Apps Script ទីនេះ (…/exec) ដើម្បីប្រើគ្រប់ម៉ាស៊ីនដោយមិនបាច់បញ្ចូលម្តងទៀត */
-const APP_VER = '2026-12-08 · ៨៣';
+const APP_VER = '2026-12-08 · ៨៤';
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzuBu1zUE68Ss1jAtY4awZ362a8irkIXhraHsvyEhDgB2PbC9Rttzrvg66VIihTJZnflA/exec';
 const scriptUrl = () => ((S.s.scriptUrl || '').trim() || APP_SCRIPT_URL);
 const AGTAB = {subject:'កិច្ចព្រមព្រៀង គ្រូមុខវិជ្ជា', homeroom:'កិច្ចព្រមព្រៀង គ្រូបន្ទុកថ្នាក់', staff:'កិច្ចព្រមព្រៀង បុគ្គលិកទីចាត់ការ'};
@@ -1818,6 +1823,7 @@ ${field('ឆ្នាំសិក្សា', 'year', '២០២៦ - ២០២�
 <div class="field"><label for="teacherSel">ជ្រើសឈ្មោះគ្រូ (${teacherNames().length} នាក់)</label><select id="teacherSel" data-act-change="teacher"></select></div>
 <div class="muted" id="setsMsg" aria-live="polite" style="margin:-4px 0 8px">ការកំណត់ត្រូវរក្សាទុកក្នុង Google Sheet តាមឈ្មោះគ្រូម្នាក់ៗ ស្វ័យប្រវត្តិ (៥ វិនាទីក្រោយកែ)។</div>
 ${field('មុខវិជ្ជាបង្រៀន', 'subject')}
+${staffRoleField()}
 <div class="field"><label for="f-phone">លេខទូរស័ព្ទ</label><input type="tel" id="f-phone" data-set="phone" value="${esc(S.s.phone)}"></div>
 <p class="help" style="margin-top:0">${fromSheet ? 'មុខវិជ្ជា និងលេខទូរស័ព្ទទាញពី Google Sheet ពេលជ្រើសគ្រូ។ កែបានដោយដៃ ប៉ុន្តែការទាញបន្ទាប់នឹងជំនួស។' : 'គ្រូនេះមិនមានក្នុង Google Sheet ទេ។ បំពេញមុខវិជ្ជានិងលេខទូរស័ព្ទដោយដៃ។'}</p>
 <details><summary class="help" style="cursor:pointer">បន្ថែមគ្រូដោយដៃ</summary>
@@ -2175,6 +2181,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset && t.dataset.set === 'staffRole'){ const v = t.value.trim(); S.s.staffRole = v; if (v && !staffRoleList().includes(v)) S.s.staffRoles = ((S.s.staffRoles || '') ? S.s.staffRoles + '|' : '') + v; save(); const dl = document.getElementById('staffRoleDl'); if (dl) dl.innerHTML = staffRoleList().map(r => `<option value="${esc(r)}">`).join(''); }
   if (t.id === 'xlFile'){ const f = t.files && t.files[0]; if (f) xlImport(f, xlTarget); t.value = ''; return; }
   if (t.id === 'stampFile'){ const f = t.files && t.files[0]; if (f) stampFile(f); t.value = ''; return; }
   if (t.id === 'showStamp'){ S.s.showStamp = t.checked; save(); updatePreview(); clearTimeout(stampTimer); stampTimer = setTimeout(() => { if (STAMP) stampPush(); }, 1500); return; }
